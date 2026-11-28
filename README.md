@@ -2,7 +2,7 @@
 
 **Herramienta de cálculo financiero para optimizar partidas de obra, subvenciones públicas y plazos de amortización en el acondicionamiento de vivienda.**
 
-> **Aplicación en producción (Railway):** *[pendiente de generar dominio en despliegue]*  
+> **Aplicación en producción (Railway):** https://simulador-rehabilitacion-production.up.railway.app  
 > **Análisis sistémico CPS:** [`docs/cps/ANALISIS-SISTEMICO-CPS.md`](docs/cps/ANALISIS-SISTEMICO-CPS.md)  
 > **Origen del proyecto:** Evolución generalizada y desacoplada a partir de `domoprac/santacara-presupuestos` (prototipo inicial municipal para Santacara, Navarra).
 

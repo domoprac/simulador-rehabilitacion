@@ -490,8 +490,14 @@ def run_simulation(data: SimulationInput) -> SimulationResult:
             f"Atención a liquidez puente: la exposición acumulada máxima alcanza {liquidez_puente_requerida:,.0f}€ antes de cobrar ayudas (mes {data.meses_cobro_subvencion})."
         )
     elif subvenciones_energeticas_total > 0 and data.financiado_pct == 0:
+        if data.meses_cobro_subvencion == 12:
+            plazo_cobro_txt = "en torno al mes 12"
+        elif data.meses_cobro_subvencion < 12:
+            plazo_cobro_txt = f"entre el mes {data.meses_cobro_subvencion} y el mes 12"
+        else:
+            plazo_cobro_txt = f"entre el mes 12 y el mes {data.meses_cobro_subvencion}"
         alertas.append(
-            f"Brecha temporal: debes adelantar {inversion_total:,.0f}€ al ejecutar la obra y recuperarás {subvenciones_energeticas_total + deduccion_irpf:,.0f}€ entre el mes 12 y el mes {data.meses_cobro_subvencion}."
+            f"Brecha temporal: debes adelantar {inversion_total:,.0f}€ al ejecutar la obra y recuperarás {subvenciones_energeticas_total + deduccion_irpf:,.0f}€ {plazo_cobro_txt}."
         )
     if inversion_habitabilidad > 0:
         alertas.append(
