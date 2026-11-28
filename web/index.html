@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulador de Rehabilitación | Optimización Financiera y Energética de Vivienda</title>
+  <meta name="description" content="Herramienta de cálculo financiero para optimizar partidas de obra, subvenciones públicas y plazos de amortización en el acondicionamiento de vivienda.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="container topbar-inner">
+      <div class="brand-group">
+        <span class="brand-badge">CPS Proyectos</span>
+        <h1>Simulador de Rehabilitación</h1>
+      </div>
+      <div class="topbar-actions">
+        <label class="preset-label" for="preset-select">Escenario:</label>
+        <select id="preset-select" class="select-compact" aria-label="Seleccionar escenario predefinido"></select>
+        <button type="button" id="btn-export-json" class="btn btn-secondary">Exportar JSON</button>
+        <label class="btn btn-secondary btn-file" for="input-import-json">
+          Importar JSON
+          <input type="file" id="input-import-json" accept="application/json" hidden>
+        </label>
+        <button type="button" id="btn-print" class="btn btn-primary">Imprimir Informe</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container app-shell">
+    <aside class="config-panel no-print" aria-label="Parámetros de simulación">
+      <section class="panel-block">
+        <h2>1. Vivienda y Contexto</h2>
+        <div class="field">
+          <label for="nombre-proyecto">Nombre del proyecto</label>
+          <input type="text" id="nombre-proyecto" value="Vivienda Rural Unifamiliar (120 m²)">
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="superficie-m2">Superficie (m²)</label>
+            <input type="number" id="superficie-m2" min="15" max="5000" step="1" value="120">
+          </div>
+          <div class="field">
+            <label for="tipo-vivienda">Tipología</label>
+            <select id="tipo-vivienda">
+              <option value="unifamiliar">Unifamiliar</option>
+              <option value="piso">Piso en bloque</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="zona-climatica">Zona climática CTE</label>
+            <select id="zona-climatica">
+              <option value="A">Zona A (Cálida)</option>
+              <option value="B">Zona B (Costa sur)</option>
+              <option value="C">Zona C (Norte/Valle)</option>
+              <option value="D" selected>Zona D (Interior)</option>
+              <option value="E">Zona E (Montaña)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="letra-actual">Letra CEE inicial</label>
+            <select id="letra-actual">
+              <option value="G">G</option>
+              <option value="F" selected>F</option>
+              <option value="E">E</option>
+              <option value="D">D</option>
+              <option value="C">C</option>
+              <option value="B">B</option>
+              <option value="A">A</option>
+            </select>
+          </div>
+        </div>
+        <button type="button" id="btn-recalcular-mediciones" class="btn btn-ghost btn-full">
+          Ajustar mediciones de envolvente a los m² actuales
+        </button>
+
+        <details class="catastro-details">
+          <summary>Asistente Catastral (opcional)</summary>
+          <div class="catastro-box">
+            <div class="field">
+              <label for="ref-catastral">Referencia catastral estatal (14/20 chars)</label>
+              <div class="inline-action">
+                <input type="text" id="ref-catastral" placeholder="Ej: 9872023VH5797S0001WX">
+                <button type="button" id="btn-validar-ref" class="btn btn-secondary">Validar</button>
+              </div>
+              <small id="ref-feedback" class="muted-note"></small>
+            </div>
+            <div class="catastro-navarra">
+              <p class="muted-note">Consulta directa Catastro Navarra (Tracasa):</p>
+              <div class="field-grid-3">
+                <input type="number" id="nav-muni" placeholder="Muni" value="220" min="1" max="999" aria-label="Municipio Navarra">
+                <input type="number" id="nav-pol" placeholder="Pol" value="7" min="1" max="9999" aria-label="Polígono Navarra">
+                <input type="number" id="nav-par" placeholder="Par" value="1097" min="1" max="999999" aria-label="Parcela Navarra">
+              </div>
+              <button type="button" id="btn-navarra-catastro" class="btn btn-ghost btn-full">Consultar superficie Navarra</button>
+              <small id="navarra-feedback" class="muted-note"></small>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel-block">
+        <h2>2. Subvenciones y Fiscalidad</h2>
+        <div class="field">
+          <label for="regimen-territorial">Régimen territorial</label>
+          <select id="regimen-territorial">
+            <option value="rural_reto_demografico" selected>Rural / Reto Demográfico (&lt;5.000 hab.)</option>
+            <option value="espana_general">España General (NextGen / PRTR)</option>
+            <option value="navarra_foral">Régimen Foral Navarra</option>
+            <option value="personalizado">Personalizado (% y tope manual)</option>
+          </select>
+        </div>
+        <div id="custom-regimen-fields" class="field-grid-2" hidden>
+          <div class="field">
+            <label for="subv-pers-pct">% Subvención</label>
+            <input type="number" id="subv-pers-pct" min="0" max="100" step="1" value="50">
+          </div>
+          <div class="field">
+            <label for="tope-pers-eur">Tope máximo (€)</label>
+            <input type="number" id="tope-pers-eur" min="0" max="250000" step="500" value="15000">
+          </div>
+        </div>
+        <div class="toggle-list">
+          <label class="checkbox-row">
+            <input type="checkbox" id="aplicar-irpf" checked>
+            <span>Aplicar deducción IRPF (20/40/60% sobre neto)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="aplicar-caes" checked>
+            <span>Monetizar CAEs (Certificados Ahorro)</span>
+          </label>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="meses-cobro">Cobro ayuda (meses)</label>
+            <input type="number" id="meses-cobro" min="1" max="36" step="1" value="15">
+          </div>
+          <div class="field">
+            <label for="bonif-icio">Bonif. ICIO (%)</label>
+            <input type="number" id="bonif-icio" min="0" max="95" step="5" value="50">
+          </div>
+        </div>
+        <div class="field-grid-3">
+          <div class="field">
+            <label for="ibi-actual">IBI €/año</label>
+            <input type="number" id="ibi-actual" min="0" max="15000" step="25" value="450">
+          </div>
+          <div class="field">
+            <label for="bonif-ibi">Bonif. IBI %</label>
+            <input type="number" id="bonif-ibi" min="0" max="100" step="5" value="50">
+          </div>
+          <div class="field">
+            <label for="anos-ibi">Años IBI</label>
+            <input type="number" id="anos-ibi" min="0" max="10" step="1" value="3">
+          </div>
+        </div>
+      </section>
+
+      <section class="panel-block">
+        <h2>3. Financiación y Energía</h2>
+        <div class="field-grid-3">
+          <div class="field">
+            <label for="financiado-pct">% Financiado</label>
+            <input type="number" id="financiado-pct" min="0" max="100" step="5" value="40">
+          </div>
+          <div class="field">
+            <label for="interes-pct">Interés (%)</label>
+            <input type="number" id="interes-pct" min="0" max="25" step="0.2" value="4.0">
+          </div>
+          <div class="field">
+            <label for="plazo-anos">Plazo (años)</label>
+            <input type="number" id="plazo-anos" min="1" max="30" step="1" value="10">
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="precio-termico">Precio kWh térmico (€)</label>
+            <input type="number" id="precio-termico" min="0.02" max="1.5" step="0.01" value="0.11">
+          </div>
+          <div class="field">
+            <label for="precio-electrico">Precio kWh eléctrico (€)</label>
+            <input type="number" id="precio-electrico" min="0.05" max="1.5" step="0.01" value="0.20">
+          </div>
+        </div>
+        <div class="field-grid-3">
+          <div class="field">
+            <label for="inflacion-pct">Inflac. energ. %</label>
+            <input type="number" id="inflacion-pct" min="0" max="15" step="0.5" value="3.0">
+          </div>
+          <div class="field">
+            <label for="tasa-desc-pct">Descuento %</label>
+            <input type="number" id="tasa-desc-pct" min="0" max="15" step="0.5" value="3.5">
+          </div>
+          <div class="field">
+            <label for="horizonte-anos">Horizonte (a)</label>
+            <input type="number" id="horizonte-anos" min="5" max="40" step="1" value="25">
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <section class="results-stage" aria-live="polite">
+      <div class="print-only print-header">
+        <p class="eyebrow">CPS Proyectos · Simulador de Rehabilitación</p>
+        <h2 id="print-title">Informe de Viabilidad</h2>
+      </div>
+
+      <div class="kpi-grid" id="kpi-grid">
+        <article class="kpi-card">
+          <span class="kpi-label">Inversión Bruta Total</span>
+          <strong class="kpi-value" id="kpi-bruta">—</strong>
+          <span class="kpi-sub" id="kpi-bruta-sub">—</span>
+        </article>
+        <article class="kpi-card kpi-highlight">
+          <span class="kpi-label">Subvenciones y Fiscales</span>
+          <strong class="kpi-value" id="kpi-ayudas">—</strong>
+          <span class="kpi-sub" id="kpi-ayudas-sub">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Inversión Neta Propietario</span>
+          <strong class="kpi-value" id="kpi-neta">—</strong>
+          <span class="kpi-sub" id="kpi-neta-sub">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Payback Simple (con ayudas)</span>
+          <strong class="kpi-value" id="kpi-payback">—</strong>
+          <span class="kpi-sub" id="kpi-payback-sub">—</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">VAN / TIR del Proyecto</span>
+          <strong class="kpi-value" id="kpi-van">—</strong>
+          <span class="kpi-sub" id="kpi-tir">—</span>
+        </article>
+      </div>
+
+      <div class="status-strip">
+        <div class="cee-jump-box">
+          <span class="cee-label">Calificación CEE</span>
+          <span class="cee-pill" id="badge-letra-actual">F</span>
+          <span class="cee-arrow">→</span>
+          <span class="cee-pill cee-pill-target" id="badge-letra-final">A</span>
+          <span class="cee-metrics" id="cee-metrics-text">—</span>
+        </div>
+        <div class="liquidity-box">
+          <span class="liquidity-label">Liquidez puente máxima:</span>
+          <strong id="kpi-liquidez">—</strong>
+          <span class="liquidity-loan" id="kpi-cuota">—</span>
+        </div>
+      </div>
+
+      <div id="alerts-container" class="alerts-container" hidden></div>
+
+      <nav class="workspace-tabs no-print" role="tablist" aria-label="Vistas del simulador">
+        <button type="button" role="tab" aria-selected="true" class="tab-btn is-active" data-tab="partidas">Partidas &amp; Subvenciones</button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="flujo">Flujo de Caja &amp; Amortización</button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="optimizador">Optimizador de Escenarios</button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="informe">Informe &amp; Trámites</button>
+        <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="cps">Análisis Sistémico CPS</button>
+      </nav>
+
+      <!-- TAB 1: PARTIDAS Y SUBVENCIONES -->
+      <section class="tab-panel is-active" id="tab-partidas" role="tabpanel">
+        <div class="card-block">
+          <div class="block-head">
+            <div>
+              <h3>Partidas de Obra Editables</h3>
+              <p class="muted-note">Activa o ajusta cantidades y precios unitarios para recalcular al instante ayudas y amortización.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="partidas-table">
+              <thead>
+                <tr>
+                  <th>Activa</th>
+                  <th>Partida de rehabilitación</th>
+                  <th>Tipo</th>
+                  <th>Cantidad</th>
+                  <th>€/Ud</th>
+                  <th class="num">Subtotal</th>
+                  <th class="num">Ahorro EPNR</th>
+                </tr>
+              </thead>
+              <tbody id="partidas-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="split-2">
+          <div class="card-block">
+            <h3>Cascada Financiera</h3>
+            <p class="muted-note">De la inversión bruta al coste neto real tras ayudas directas y ahorro fiscal.</p>
+            <div class="chart-box">
+              <canvas id="chart-waterfall"></canvas>
+            </div>
+          </div>
+          <div class="card-block">
+            <h3>Desglose de Ayudas e Incentivos</h3>
+            <div id="subsidies-list" class="subsidies-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: FLUJO DE CAJA Y AMORTIZACIÓN -->
+      <section class="tab-panel" id="tab-flujo" role="tabpanel" hidden>
+        <div class="card-block">
+          <div class="block-head">
+            <div>
+              <h3>Curva de Amortización Acumulada</h3>
+              <p class="muted-note">Comparativa entre flujo acumulado con ayudas públicas e incentivos fiscales frente al escenario sin subvenciones.</p>
+            </div>
+          </div>
+          <div class="chart-box chart-box-tall">
+            <canvas id="chart-cashflow"></canvas>
+          </div>
+        </div>
+
+        <div class="card-block">
+          <h3>Tabla Anual de Flujos de Caja (€)</h3>
+          <div class="table-wrap">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Año</th>
+                  <th class="num">Ahorro energ.</th>
+                  <th class="num">Subvención</th>
+                  <th class="num">Fiscal (IRPF/IBI)</th>
+                  <th class="num">Cuota préstamo</th>
+                  <th class="num">Mant./Repos.</th>
+                  <th class="num">Flujo neto</th>
+                  <th class="num">Acum. con ayudas</th>
+                  <th class="num">Acum. sin ayudas</th>
+                </tr>
+              </thead>
+              <tbody id="cashflow-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: OPTIMIZADOR DE ESCENARIOS -->
+      <section class="tab-panel" id="tab-optimizador" role="tabpanel" hidden>
+        <div class="card-block">
+          <div class="block-head">
+            <div>
+              <h3>Comparador y Optimizador de Paquetes de Obra</h3>
+              <p class="muted-note">Evalúa automáticamente 5 paquetes estándar frente a tu configuración actual usando tus parámetros de vivienda, clima y financiación.</p>
+            </div>
+          </div>
+          <div class="chart-box">
+            <canvas id="chart-optimizer"></canvas>
+          </div>
+        </div>
+
+        <div class="card-block">
+          <h3>Ranking de Escenarios</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Escenario</th>
+                  <th>Óptimo</th>
+                  <th class="num">Bruta</th>
+                  <th class="num">Ayudas</th>
+                  <th class="num">Neta</th>
+                  <th class="num">EPNR / Letra</th>
+                  <th class="num">Payback</th>
+                  <th class="num">VAN</th>
+                  <th class="num">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="optimizer-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: INFORME Y TRÁMITES -->
+      <section class="tab-panel" id="tab-informe" role="tabpanel" hidden>
+        <div class="card-block">
+          <div class="block-head">
+            <div>
+              <h3 id="report-title">Informe Ejecutivo Financiero</h3>
+              <p class="muted-note">Resumen técnico auditable y hoja de ruta administrativa.</p>
+            </div>
+            <div class="report-actions no-print">
+              <button type="button" id="btn-refresh-report" class="btn btn-secondary">Regenerar informe</button>
+              <button type="button" id="btn-report-print" class="btn btn-primary">Imprimir / PDF</button>
+            </div>
+          </div>
+          <div class="report-prose">
+            <h4>Resumen ejecutivo</h4>
+            <p id="report-summary">—</p>
+            <h4>Diagnóstico de amortización y rentabilidad</h4>
+            <p id="report-diagnosis">—</p>
+            <div id="report-ia-box" class="ia-box" hidden>
+              <h4>Síntesis narrativa (Groq)</h4>
+              <p id="report-ia-text"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-block">
+          <h3>Checklist Cronológico de Trámites</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Fase</th>
+                  <th>Hito administrativo / técnico</th>
+                  <th>Responsable</th>
+                  <th>Criticidad</th>
+                  <th>Detalle operativo</th>
+                </tr>
+              </thead>
+              <tbody id="checklist-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ANÁLISIS SISTÉMICO CPS -->
+      <section class="tab-panel" id="tab-cps" role="tabpanel" hidden>
+        <div class="card-block prose-block">
+          <h3>Análisis Sistémico CPS (Complex Problem Solving)</h3>
+          <p>
+            Este simulador evoluciona y generaliza el repositorio origen <code>domoprac/santacara-presupuestos</code>, diseñado inicialmente como prototipo local en Streamlit para la Casa del Médico en Santacara (Navarra).
+          </p>
+          <div class="cps-grid">
+            <article class="cps-card">
+              <h4>1. Auditoría de acoplamientos resueltos</h4>
+              <ul>
+                <li><strong>Presupuesto plano → Catálogo por partidas:</strong> Se sustituye el cálculo <code>m² × 1.200€</code> (desde un JSON externo en 404) por 7 partidas editables separando eficiencia elegible de habitabilidad.</li>
+                <li><strong>Normativa rígida → Motor multi-régimen:</strong> Se reemplaza la regla binaria de <code>AgenteNavarra</code> por tramos reales EPNR (30% / 45% / 60%), CAEs, IBI/ICIO y regla fiscal neta de IRPF.</li>
+                <li><strong>Dependencia de scraping/clave literal → Núcleo determinista:</strong> Catastro Navarra pasa a asistente opcional y la IA es opcional vía variable de entorno <code>GROQ_API_KEY</code>.</li>
+              </ul>
+            </article>
+            <article class="cps-card">
+              <h4>2. Bucles sistémicos modelados</h4>
+              <ul>
+                <li><strong>R1 (Efecto escalón):</strong> Combinar envolvente + aerotermia supera umbrales EPNR y desbloquea subvenciones de mayor intensidad.</li>
+                <li><strong>B1 (Rendimientos decrecientes y topes):</strong> El ahorro multiplicativo impide sobreestimar reducciones &gt;100% y detecta cuándo se satura el tope en euros.</li>
+                <li><strong>B2 (Liquidez puente):</strong> Mide el desfase máximo de tesorería entre el pago en Año 0 y el cobro diferido en los meses 12-24.</li>
+                <li><strong>R2 (Ahorro compuesto):</strong> Modela flujos a 25 años con inflación energética, financiación francesa, Payback, VAN y TIR.</li>
+              </ul>
+            </article>
+          </div>
+          <p class="muted-note">
+            Documentación técnica completa de las 5 fases CPS disponible en el repositorio: <code>docs/cps/ANALISIS-SISTEMICO-CPS.md</code>.
+          </p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer no-print">
+    <div class="container footer-inner">
+      <span>Simulador de Rehabilitación · Metodología CPS Proyectos</span>
+      <span>Cálculo orientativo financiero y energético — verifique bases reguladoras vigentes antes de contratar obra.</span>
+    </div>
+  </footer>
+</body>
+</html>
