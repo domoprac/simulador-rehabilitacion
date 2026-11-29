@@ -109,7 +109,7 @@ La suite valida:
 
 El repositorio está listo para desplegar directamente mediante `Dockerfile` y `railway.toml`:
 
-1. Crear proyecto o servicio desde GitHub (`domoprac/santacara-presupuestos`, o el nuevo nombre del repositorio en GitHub).
+1. Crear proyecto o servicio desde GitHub (`domoprac/simulador-rehabilitacion`).
 2. Railway construye con `Dockerfile` (`builder = "DOCKERFILE"`), ejecuta `uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}` y monitoriza `/health`.
 3. Opcionalmente definir `GROQ_API_KEY` en las variables del servicio si se desea enriquecimiento narrativo con LLM en el informe (el simulador funciona al 100 % sin ella).
 
