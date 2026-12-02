@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +8,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from api.assistant import router as assistant_router
+from api.auth import router as auth_router
+from api.db import init_db
+from api.payments import router as payments_router
 from simulador import get_catalog, get_presets, optimize_scenarios, run_simulation, generate_report
 from simulador.catastro import consultar_superficie_navarra, validar_referencia_catastral
 from simulador.models import OptimizeResponse, ReportOutput, SimulationInput, SimulationResult
@@ -14,17 +19,25 @@ from simulador.models import OptimizeResponse, ReportOutput, SimulationInput, Si
 BASE_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = BASE_DIR / "web"
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
 app = FastAPI(
     title="Simulador de Rehabilitación",
     description="API de cálculo financiero y optimización de rehabilitación de vivienda.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "Stripe-Signature"],
 )
 
 
@@ -39,6 +52,10 @@ async def add_security_headers(request, call_next):
 
 if WEB_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+app.include_router(auth_router)
+app.include_router(payments_router)
+app.include_router(assistant_router)
 
 
 class ReportRequest(BaseModel):

@@ -19,7 +19,11 @@
         <span class="brand-badge">CPS Proyectos</span>
         <h1>Simulador de Rehabilitación</h1>
       </div>
-      <div class="topbar-actions">
+      <nav class="mode-switcher" aria-label="Modo de aplicación">
+        <button type="button" id="btn-mode-classic" class="mode-btn is-active" data-mode="classic" aria-pressed="true">Simulador Clásico</button>
+        <button type="button" id="btn-mode-assistant" class="mode-btn" data-mode="assistant" aria-pressed="false">Asistente Conversacional</button>
+      </nav>
+      <div class="topbar-actions" id="classic-topbar-actions">
         <label class="preset-label" for="preset-select">Escenario:</label>
         <select id="preset-select" class="select-compact" aria-label="Seleccionar escenario predefinido"></select>
         <button type="button" id="btn-export-json" class="btn btn-secondary">Exportar JSON</button>
@@ -29,10 +33,17 @@
         </label>
         <button type="button" id="btn-print" class="btn btn-primary">Imprimir Informe</button>
       </div>
+      <div class="auth-topbar">
+        <button type="button" id="btn-open-auth" class="btn btn-secondary btn-sm">Iniciar sesión / Registro</button>
+        <div id="auth-user-chip" class="auth-user-chip" hidden>
+          <span id="auth-user-email" class="auth-user-email"></span>
+          <button type="button" id="btn-logout" class="btn btn-ghost btn-sm">Cerrar sesión</button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <main class="container app-shell">
+  <main id="classic-view" class="container app-shell">
     <aside class="config-panel no-print" aria-label="Parámetros de simulación">
       <section class="panel-block">
         <h2>1. Vivienda y Contexto</h2>
@@ -207,6 +218,14 @@
     </aside>
 
     <section class="results-stage" aria-live="polite">
+      <div id="assistant-promo-banner" class="assistant-promo-banner no-print">
+        <div class="assistant-promo-copy">
+          <strong>¿Prefieres consultar en lenguaje natural?</strong>
+          <span>Describe tu vivienda o referencia catastral y obtén ayudas, comparativa de escenarios e informe completo.</span>
+        </div>
+        <button type="button" id="btn-banner-open-assistant" class="btn btn-primary btn-sm">Abrir Asistente Conversacional</button>
+      </div>
+
       <div class="print-only print-header">
         <p class="eyebrow">CPS Proyectos · Simulador de Rehabilitación</p>
         <h2 id="print-title">Informe de Viabilidad</h2>
@@ -458,6 +477,184 @@
       </section>
     </section>
   </main>
+
+  <section id="assistant-view" class="container assistant-shell" hidden aria-label="Asistente conversacional de ayudas">
+    <div class="print-only print-header assistant-print-only">
+      <p class="eyebrow">CPS Proyectos · Asistente de Rehabilitación</p>
+      <h2 id="assistant-print-title">Informe Completo de Rehabilitación</h2>
+    </div>
+
+    <div class="assistant-chat-panel card-block no-print">
+      <div class="block-head assistant-chat-head">
+        <div>
+          <h2>Asistente Conversacional de Ayudas</h2>
+          <p class="muted-note">Pregunta en lenguaje natural sobre ayudas, escenarios o catastro. Estimación preliminar gratuita al instante.</p>
+        </div>
+        <div class="assistant-head-controls">
+          <span id="assistant-session-badge" class="badge-tag badge-muted">Nueva sesión</span>
+          <button type="button" id="btn-new-session" class="btn btn-secondary btn-sm">Nueva consulta</button>
+        </div>
+      </div>
+
+      <div class="prompt-chips" aria-label="Ejemplos rápidos de consulta">
+        <button type="button" class="prompt-chip-btn" data-prompt="Quiero rehabilitar mi vivienda y cambiar ventanas">
+          Consulta incompleta (ventanas)
+        </button>
+        <button type="button" class="prompt-chip-btn" data-prompt="Tengo una casa unifamiliar de 140 m² en Navarra y quiero poner SATE, ventanas y aerotermia">
+          Casa 140 m² en Navarra
+        </button>
+        <button type="button" class="prompt-chip-btn" data-prompt="Compara los escenarios para un piso de 95 m² en Madrid">
+          Comparar escenarios (piso 95 m²)
+        </button>
+        <button type="button" class="prompt-chip-btn" data-prompt="Consulta la referencia catastral 9872023VH5797S0001WX y calcula ayudas para 100 m² en Zaragoza">
+          Ref. catastral + Zaragoza
+        </button>
+      </div>
+
+      <div id="assistant-messages" class="chat-thread" role="log" aria-live="polite" aria-label="Historial de conversación"></div>
+
+      <div id="assistant-missing-box" class="assistant-missing-box" hidden></div>
+      <div id="assistant-params-chips" class="params-chips" hidden></div>
+      <div id="assistant-error" class="assistant-error" hidden role="alert"></div>
+
+      <form id="assistant-form" class="assistant-form">
+        <label class="sr-only" for="assistant-input">Tu consulta de rehabilitación</label>
+        <textarea id="assistant-input" rows="2" maxlength="4000" required placeholder="Ej.: Tengo un piso de 95 m² en Zaragoza y quiero cambiar ventanas e instalar aerotermia..."></textarea>
+        <div class="assistant-form-footer">
+          <label class="checkbox-row">
+            <input type="checkbox" id="assistant-usar-ia">
+            <span>Enriquecer redacción con IA (si está disponible)</span>
+          </label>
+          <button type="submit" id="btn-assistant-send" class="btn btn-primary">Enviar consulta</button>
+        </div>
+      </form>
+    </div>
+
+    <aside class="assistant-side-panel" aria-label="Resultados e informe del asistente">
+      <section id="assistant-catastro-card" class="card-block" hidden>
+        <div class="block-head">
+          <div>
+            <h3>Consulta Catastral</h3>
+            <p class="muted-note">Datos de referencia estatal o parcela de Navarra.</p>
+          </div>
+          <span id="assistant-catastro-badge" class="badge-tag">—</span>
+        </div>
+        <div id="assistant-catastro-body" class="catastro-result-body"></div>
+      </section>
+
+      <section id="assistant-estimate-card" class="card-block" hidden>
+        <div class="block-head">
+          <div>
+            <h3>Estimación Preliminar Gratuita</h3>
+            <p class="muted-note">Cálculo determinista enlazado con el motor CPS.</p>
+          </div>
+          <span id="assistant-cee-badge" class="badge-tag">—</span>
+        </div>
+        <div id="assistant-estimate-body" class="mini-kpi-grid"></div>
+        <button type="button" id="btn-apply-to-classic" class="btn btn-secondary btn-full no-print">
+          Cargar datos en Simulador Clásico
+        </button>
+      </section>
+
+      <section id="assistant-comparison-card" class="card-block" hidden>
+        <div class="block-head">
+          <div>
+            <h3>Comparativa de Escenarios</h3>
+            <p class="muted-note">Paquetes de medidas ordenados por retorno, VAN y cobertura.</p>
+          </div>
+        </div>
+        <div id="assistant-comparison-highlights" class="comparison-highlights"></div>
+        <div class="table-wrap">
+          <table class="data-table data-table-compact">
+            <thead>
+              <tr>
+                <th>Escenario</th>
+                <th class="num">Bruta</th>
+                <th class="num">Ayudas</th>
+                <th class="num">Neta</th>
+                <th class="num">EPNR / CEE</th>
+                <th class="num">Payback</th>
+                <th class="num">VAN</th>
+              </tr>
+            </thead>
+            <tbody id="assistant-comparison-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="assistant-paywall-card" class="card-block paywall-card">
+        <div class="block-head">
+          <div>
+            <h3>Informe Completo y Hoja de Ruta</h3>
+            <p class="muted-note">Flujo de caja a 25 años, liquidez puente, desglose de ayudas, checklist y PDF/HTML imprimible.</p>
+          </div>
+          <span id="paywall-price-label" class="badge-tag badge-opt">19,00 €</span>
+        </div>
+
+        <div id="paywall-locked-box" class="paywall-locked-box">
+          <ul class="paywall-perks">
+            <li>Desglose partida a partida (elegible vs. habitabilidad e ICIO neto)</li>
+            <li>Detalle de subvenciones, IRPF, CAEs, IBI y liquidez puente máxima</li>
+            <li>Flujo de caja anual a 25 años, VAN, TIR y checklist cronológico de trámites</li>
+            <li>Versión HTML imprimible / exportable a PDF para tu banco o técnico</li>
+          </ul>
+          <div id="paywall-status-msg" class="assistant-notice" hidden role="status"></div>
+          <div class="paywall-actions no-print">
+            <button type="button" id="btn-paywall-auth" class="btn btn-primary btn-full">
+              Inicia sesión o regístrate para desbloquear
+            </button>
+            <button type="button" id="btn-paywall-checkout" class="btn btn-primary btn-full" hidden>
+              Desbloquear informe completo
+            </button>
+            <button type="button" id="btn-paywall-retry-confirm" class="btn btn-secondary btn-full" hidden>
+              Reintentar verificación de pago
+            </button>
+          </div>
+        </div>
+
+        <div id="paywall-unlocked-box" class="paywall-unlocked-box" hidden>
+          <div class="paywall-unlocked-actions no-print">
+            <a id="btn-report-html-link" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">
+              Abrir Informe Imprimible (HTML)
+            </a>
+            <button type="button" id="btn-print-assistant-report" class="btn btn-primary">
+              Imprimir informe
+            </button>
+          </div>
+          <div id="assistant-full-report-container" class="assistant-full-report"></div>
+        </div>
+      </section>
+    </aside>
+  </section>
+
+  <div id="auth-modal" class="modal-backdrop no-print" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="auth-modal-title">Acceso de usuario</h2>
+        <button type="button" id="btn-close-auth" class="btn btn-ghost btn-sm" aria-label="Cerrar ventana de acceso">✕</button>
+      </div>
+      <div class="auth-mode-tabs" role="group" aria-label="Tipo de acceso">
+        <button type="button" id="auth-tab-login" class="auth-mode-btn is-active" data-auth-mode="login">Iniciar sesión</button>
+        <button type="button" id="auth-tab-register" class="auth-mode-btn" data-auth-mode="register">Crear cuenta</button>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <div id="auth-nombre-field" class="field" hidden>
+          <label for="auth-nombre">Nombre (opcional)</label>
+          <input type="text" id="auth-nombre" maxlength="120" autocomplete="name" placeholder="Tu nombre">
+        </div>
+        <div class="field">
+          <label for="auth-email">Correo electrónico</label>
+          <input type="email" id="auth-email" required maxlength="254" autocomplete="email" placeholder="nombre@correo.es">
+        </div>
+        <div class="field">
+          <label for="auth-password">Contraseña</label>
+          <input type="password" id="auth-password" required minlength="1" maxlength="128" autocomplete="current-password" placeholder="Introduce tu contraseña">
+        </div>
+        <div id="auth-error" class="assistant-error" hidden role="alert"></div>
+        <button type="submit" id="btn-auth-submit" class="btn btn-primary btn-full">Iniciar sesión</button>
+      </form>
+    </div>
+  </div>
 
   <footer class="site-footer no-print">
     <div class="container footer-inner">

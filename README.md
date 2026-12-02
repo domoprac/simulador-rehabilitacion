@@ -4,6 +4,7 @@
 
 > **Aplicación en producción (Railway):** https://simulador-rehabilitacion-production.up.railway.app  
 > **Análisis sistémico CPS:** [`docs/cps/ANALISIS-SISTEMICO-CPS.md`](docs/cps/ANALISIS-SISTEMICO-CPS.md)  
+> **Valoración de precios:** [`docs/VALORACION-PRECIOS.md`](docs/VALORACION-PRECIOS.md)  
 > **Origen del proyecto:** Evolución generalizada y desacoplada a partir de `domoprac/santacara-presupuestos` (prototipo inicial municipal para Santacara, Navarra).
 
 ---
@@ -20,6 +21,7 @@ Decidir una rehabilitación de vivienda suele fallar por tres puntos ciegos que 
 
 ## Funcionalidades principales
 
+- **Asistente conversacional multi-turno y Stripe:** modo conversacional integrado en la web donde el usuario consulta en lenguaje natural, obtiene una estimación preliminar gratuita (con comparativa de escenarios y consulta catastral) y puede registrarse y desbloquear el informe completo mediante Stripe (`19,00 €` configurable vía `REPORT_PRICE_CENTS`). El simulador clásico sigue operando gratis y sin registro.
 - **Presets configurables:** 4 escenarios de partida listos para explorar (*Vivienda Rural Unifamiliar 120 m²*, *Piso Urbano Bloque 85 m²*, *Unifamiliar Cubierta Soleada 150 m²*, *Reforma Integral + Habitabilidad 110 m²*).
 - **Editor en vivo de partidas de obra:** activación/desactivación y ajuste de superficie (`m²`) o coste unitario (`€/m²` / `€`) en partidas de envolvente, climatización, renovables y habitabilidad.
 - **Optimizador multi-escenario:** compara automáticamente paquetes alternativos frente a la configuración actual destacando el **óptimo de Payback**, **óptimo de VAN** y **máxima cobertura de subvención**, aplicables con un clic.
@@ -38,13 +40,21 @@ simulador-rehabilitacion/
 │   ├── engine.py              # Motor energético, fiscal, financiero, VAN/TIR/Payback
 │   ├── optimizer.py           # Evaluador y ranking de paquetes de rehabilitación
 │   ├── report.py              # Informe ejecutivo determinista + Groq opcional por env
-│   └── catastro.py            # Validador catastral estatal + consulta opcional Navarra
+│   ├── assistant.py           # NLU español + asistente conversacional multi-turno
+│   └── catastro.py            # Validador catastral estatal (SEC) + consulta Navarra
 ├── api/
-│   └── main.py                # FastAPI REST + servidor de frontend estático + /health
+│   ├── main.py                # FastAPI REST + servidor de frontend estático + /health
+│   ├── config.py              # Configuración por variables de entorno
+│   ├── db.py                  # Persistencia SQLite (usuarios, sesiones, pagos, desbloqueos)
+│   ├── auth.py                # Registro, login scrypt y sesiones HMAC/cookie HttpOnly
+│   ├── assistant.py           # Endpoints del asistente y entrega protegida del informe
+│   └── payments.py            # Stripe Checkout, confirmación y webhook HMAC-SHA256
 ├── web/                       # Interfaz web responsive (HTML/CSS/JS + Chart.js 4)
-├── tests/                     # Suite pytest de motor, optimizador y endpoints API
-├── docs/cps/
-│   └── ANALISIS-SISTEMICO-CPS.md
+├── tests/                     # Suite pytest (unitarios, integración, E2E y Tier 5)
+├── docs/
+│   ├── VALORACION-PRECIOS.md  # Propuesta argumentada de precios (19,00 € / informe)
+│   └── cps/
+│       └── ANALISIS-SISTEMICO-CPS.md
 ├── Dockerfile
 ├── railway.toml
 ├── Procfile
@@ -100,7 +110,16 @@ La suite valida:
 | `GET` | `/api/presets` | Escenarios preconfigurados listos para simular. |
 | `POST` | `/api/simulate` | Ejecuta el cálculo financiero y flujo de caja de un escenario. |
 | `POST` | `/api/optimize` | Evalúa y rankea paquetes alternativos de rehabilitación. |
-| `POST` | `/api/report` | Genera informe ejecutivo y checklist administrativo de trámites. |
+| `POST` | `/api/report` | Genera informe ejecutivo del simulador clásico (abierto). |
+| `POST` | `/api/assistant/message` | Envía turno al asistente conversacional y devuelve estimación preliminar gratuita. |
+| `GET` | `/api/assistant/sessions/{session_id}` | Recupera historial y estado de sesión conversacional. |
+| `GET` | `/api/assistant/sessions/{session_id}/report` | Devuelve informe completo JSON (requiere autenticación y pago confirmado). |
+| `GET` | `/api/assistant/sessions/{session_id}/report/html` | Devuelve informe completo imprimible HTML (requiere autenticación y pago). |
+| `POST` | `/api/auth/register` | Registro de usuario (email + contraseña). |
+| `POST` | `/api/auth/login` | Inicio de sesión (cookie HttpOnly + token Bearer). |
+| `GET` | `/api/payments/config` | Devuelve importe/moneda configurados y estado de Stripe. |
+| `POST` | `/api/payments/checkout` | Crea sesión de pago en Stripe Checkout para desbloquear un informe. |
+| `POST` | `/api/payments/webhook` | Recibe y verifica eventos firmados de Stripe (`Stripe-Signature`). |
 | `GET` | `/api/catastro/navarra` | Consulta opcional de superficie construida en Catastro de Navarra. |
 
 ---
@@ -109,9 +128,10 @@ La suite valida:
 
 El repositorio está listo para desplegar directamente mediante `Dockerfile` y `railway.toml`:
 
-1. Crear proyecto o servicio desde GitHub (`domoprac/simulador-rehabilitacion`).
-2. Railway construye con `Dockerfile` (`builder = "DOCKERFILE"`), ejecuta `uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}` y monitoriza `/health`.
-3. Opcionalmente definir `GROQ_API_KEY` en las variables del servicio si se desea enriquecimiento narrativo con LLM en el informe (el simulador funciona al 100 % sin ella).
+1. Servicio conectado a GitHub (`domoprac/simulador-rehabilitacion`, rama `main`).
+2. Volumen persistente montado en `/app/data` con `DATABASE_PATH=/app/data/simulador.db` y `RAILWAY_RUN_UID=0`.
+3. Variables de producción: `AUTH_SECRET`, `APP_BASE_URL`, `REPORT_PRICE_CENTS=1900`, `REPORT_CURRENCY=eur`.
+4. Para activar cobros reales/test con Stripe: definir `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` (apuntando el webhook a `/api/payments/webhook`). Opcionalmente definir `GROQ_API_KEY` para redacción enriquecida con LLM.
 
 ---
 

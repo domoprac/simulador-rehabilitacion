@@ -15,7 +15,7 @@ COPY web ./web
 COPY docs ./docs
 COPY README.md ./README.md
 
-RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+RUN mkdir -p /app/data && useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 8000

@@ -95,9 +95,31 @@ def optimize_scenarios(base_input: SimulationInput) -> OptimizeResponse:
         escenarios.append(comp)
 
     con_payback = [e for e in escenarios if e.payback_simple_con_ayudas is not None and e.inversion_total > 0]
-    opt_payback = min(con_payback, key=lambda e: (e.payback_simple_con_ayudas or 999.0, -e.van_con_ayudas)) if con_payback else None
-    opt_van = max(escenarios, key=lambda e: e.van_con_ayudas) if escenarios else None
-    opt_cob = max(escenarios, key=lambda e: (e.cobertura_ayudas_pct, e.ahorro_epnr_pct)) if escenarios else None
+    opt_payback = (
+        min(
+            con_payback,
+            key=lambda e: (
+                e.payback_simple_con_ayudas if e.payback_simple_con_ayudas is not None else 999.0,
+                -e.van_con_ayudas,
+                e.id == "escenario_actual",
+            ),
+        )
+        if con_payback
+        else None
+    )
+    opt_van = (
+        max(escenarios, key=lambda e: (e.van_con_ayudas, e.id != "escenario_actual"))
+        if escenarios
+        else None
+    )
+    opt_cob = (
+        max(
+            escenarios,
+            key=lambda e: (e.cobertura_ayudas_pct, e.ahorro_epnr_pct, e.id != "escenario_actual"),
+        )
+        if escenarios
+        else None
+    )
 
     for esc in escenarios:
         etiquetas: list[str] = []
