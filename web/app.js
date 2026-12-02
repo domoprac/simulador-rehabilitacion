@@ -393,7 +393,7 @@
       -res.bonificacion_ibi_total,
       res.inversion_neta_propietario,
     ];
-    const colors = ["#0e1716", "#0f5c4a", "#1f7a63", "#2b9378", "#5eb29b", "#465350"];
+    const colors = ["#162133", "#b84a27", "#1e4b7a", "#246b56", "#d97706", "#556173"];
 
     if (state.charts.waterfall) state.charts.waterfall.destroy();
     state.charts.waterfall = new Chart(ctx, {
@@ -457,15 +457,15 @@
           {
             label: "Acumulado con ayudas y fiscales (€)",
             data: conAyudas,
-            borderColor: "#0f5c4a",
-            backgroundColor: "rgba(15, 92, 74, 0.12)",
+            borderColor: "#b84a27",
+            backgroundColor: "rgba(184, 74, 39, 0.13)",
             fill: true,
             tension: 0.2,
           },
           {
             label: "Acumulado sin subvenciones (€)",
             data: sinAyudas,
-            borderColor: "#465350",
+            borderColor: "#1e4b7a",
             borderDash: [6, 4],
             fill: false,
             tension: 0.2,
@@ -531,12 +531,12 @@
           {
             label: "Inversión neta (€)",
             data: opt.escenarios.map((s) => s.inversion_neta),
-            backgroundColor: "#0e1716",
+            backgroundColor: "#162133",
           },
           {
             label: "VAN 25 años (€)",
             data: opt.escenarios.map((s) => s.van_con_ayudas),
-            backgroundColor: "#0f5c4a",
+            backgroundColor: "#b84a27",
           },
         ],
       },

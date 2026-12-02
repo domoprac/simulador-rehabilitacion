@@ -7,7 +7,7 @@
   <meta name="description" content="Herramienta de cálculo financiero para optimizar partidas de obra, subvenciones públicas y plazos de amortización en el acondicionamiento de vivienda.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="/static/app.js" defer></script>
@@ -447,26 +447,26 @@
       <!-- TAB 5: ANÁLISIS SISTÉMICO CPS -->
       <section class="tab-panel" id="tab-cps" role="tabpanel" hidden>
         <div class="card-block prose-block">
-          <h3>Análisis Sistémico CPS (Complex Problem Solving)</h3>
+          <h3>Fundamentos de Análisis Sistémico CPS (Complex Problem Solving)</h3>
           <p>
-            Este simulador evoluciona y generaliza el repositorio origen <code>domoprac/santacara-presupuestos</code>, diseñado inicialmente como prototipo local en Streamlit para la Casa del Médico en Santacara (Navarra).
+            El Simulador de Rehabilitación aplica la metodología <strong>Complex Problem Solving (CPS)</strong> en cinco fases: define el problema financiero-energético raíz antes de calcular, modela los bucles causales que gobiernan subvenciones y tesorería, y optimiza decisiones de obra con trazabilidad auditable.
           </p>
           <div class="cps-grid">
             <article class="cps-card">
-              <h4>1. Auditoría de acoplamientos resueltos</h4>
+              <h4>1. Fundamentos CPS aplicados (Fases 1, 3 y 4)</h4>
               <ul>
-                <li><strong>Presupuesto plano → Catálogo por partidas:</strong> Se sustituye el cálculo <code>m² × 1.200€</code> (desde un JSON externo en 404) por 7 partidas editables separando eficiencia elegible de habitabilidad.</li>
-                <li><strong>Normativa rígida → Motor multi-régimen:</strong> Se reemplaza la regla binaria de <code>AgenteNavarra</code> por tramos reales EPNR (30% / 45% / 60%), CAEs, IBI/ICIO y regla fiscal neta de IRPF.</li>
-                <li><strong>Dependencia de scraping/clave literal → Núcleo determinista:</strong> Catastro Navarra pasa a asistente opcional y la IA es opcional vía variable de entorno <code>GROQ_API_KEY</code>.</li>
+                <li><strong>Problema raíz (Why × 5):</strong> Modela la rehabilitación como un sistema acoplado en lugar de un coste plano por m², separando CAPEX energético elegible de obra de habitabilidad no subvencionable.</li>
+                <li><strong>Actores, límites y escalas:</strong> Integra propietario, técnico certificador, administración pública (tramos EPNR, IRPF, CAEs, IBI/ICIO) y entidad financiera a escala unifamiliar o plurifamiliar.</li>
+                <li><strong>Stocks, flujos y optimización:</strong> Cuantifica flujo acumulado a 25 años, capital vivo del préstamo y liquidez puente, comparando paquetes sobre 7 partidas y 4 regímenes territoriales.</li>
               </ul>
             </article>
             <article class="cps-card">
-              <h4>2. Bucles sistémicos modelados</h4>
+              <h4>2. Dinámica sistémica y bucles causales (Fase 2 · Forrester)</h4>
               <ul>
-                <li><strong>R1 (Efecto escalón):</strong> Combinar envolvente + aerotermia supera umbrales EPNR y desbloquea subvenciones de mayor intensidad.</li>
-                <li><strong>B1 (Rendimientos decrecientes y topes):</strong> El ahorro multiplicativo impide sobreestimar reducciones &gt;100% y detecta cuándo se satura el tope en euros.</li>
-                <li><strong>B2 (Liquidez puente):</strong> Mide el desfase máximo de tesorería entre el pago en Año 0 y el cobro diferido en los meses 12-24.</li>
-                <li><strong>R2 (Ahorro compuesto):</strong> Modela flujos a 25 años con inflación energética, financiación francesa, Payback, VAN y TIR.</li>
+                <li><strong>R1 (Efecto escalón de subvención):</strong> Combinar envolvente térmica y aerotermia supera umbrales EPNR (30 % / 45 % / 60 %) y desbloquea mayor intensidad de ayuda pública.</li>
+                <li><strong>B1 (Rendimientos decrecientes y topes):</strong> La composición multiplicativa impide sobreestimar ahorros &gt;100 % y detecta cuándo se satura el tope máximo por vivienda.</li>
+                <li><strong>B2 (Liquidez puente y regla IRPF):</strong> Mide la exposición de caja entre el pago en Año 0 y el cobro diferido (meses 12–24), aplicando el IRPF solo sobre la base neta tras descontar subvenciones.</li>
+                <li><strong>R2 (Ahorro energético compuesto):</strong> Proyecta ahorro térmico, eléctrico y fotovoltaico con inflación energética para calcular Payback simple/descontado, VAN y TIR.</li>
               </ul>
             </article>
           </div>

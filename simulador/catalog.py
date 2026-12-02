@@ -68,7 +68,7 @@ REGIMENES_TERRITORIALES = {
     },
     "navarra_foral": {
         "nombre": "Régimen Foral Navarra (Rehabilitación Protegida)",
-        "descripcion": "Referencia foral orientativa (adaptada del antiguo prototipo municipal): 50%-70% en rehabilitación energética integral con incentivos adicionales a envolvente y renovables.",
+        "descripcion": "Referencia foral orientativa en Navarra: 40%-70% en rehabilitación energética integral según salto EPNR, con incentivos adicionales a envolvente y renovables.",
         "tramos_epnr": [
             {"min_ahorro_pct": 60.0, "porcentaje": 0.70, "tope_eur": 22000.0},
             {"min_ahorro_pct": 45.0, "porcentaje": 0.55, "tope_eur": 15000.0},
