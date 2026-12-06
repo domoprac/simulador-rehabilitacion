@@ -40,7 +40,9 @@ Cálido, técnico-arquitectónico y financiero («Limestone, Architectural Slate
 
 ## 4. Component Stylings
 
-- **Cabecera (`topbar` / `site-nav`):** Barra fija translúcida (`rgba(250, 247, 242, 0.96)` con `backdrop-filter`) rematada por una **franja superior de `3px` en `Brick Terracotta (#b84a27)`**. Incluye el badge monoespaciado en terracota, conmutador binario (`Simulador Clásico` / `Asistente Conversacional`) y controles rápidos.
+- **Cabecera (`topbar` / `site-nav`):** Barra fija translúcida (`rgba(250, 247, 242, 0.96)` con `backdrop-filter`) rematada por una **franja superior de `3px` en `Brick Terracotta (#b84a27)`**. Incluye el badge monoespaciado en terracota, conmutador binario (`Simulador Clásico` / `Asistente Guiado` con indicador terracota), acceso rápido `? Guía` y botón de desbloqueo del Informe Final.
+- **Guía rápida en 3 pasos, Spotlight y botón flotante (`.onboarding-guide`, `.assistant-spotlight`, `.assistant-fab`):** Tarjeta colapsable en 3 pasos que aclara desde el inicio qué es gratuito y cuándo se paga el informe final; bloque destacado del asistente con entrada rápida en lenguaje natural y 3 chips de inicio inmediato; y botón flotante inferior derecho en modo clásico.
+- **Divulgación progresiva en barra lateral (`.panel-details`):** Los datos básicos de vivienda + régimen territorial permanecen abiertos; los bloques avanzados (`2. Opciones fiscales y municipales` y `3. Financiación y energía`) nacen plegados en `<details>` con resumen vivo de los valores activos.
 - **Botones (`.btn`, `.btn-primary`, `.btn-secondary`, `.btn-ghost`):** Esquinas suavemente redondeadas (`6px`), tipografía semibold (`600`), salto de línea permitido (`white-space: normal`) para evitar desbordamientos en barra lateral o móvil.
   - Primario: relleno `#b84a27` con texto blanco puro.
   - Secundario: fondo blanco con borde `Strong Slate Hairline`.
@@ -53,9 +55,9 @@ Cálido, técnico-arquitectónico y financiero («Limestone, Architectural Slate
   - **Cascada financiera (`#chart-waterfall`):** barra de inversión bruta en `#162133`, deducciones de subvención/FV+CAEs/IRPF/IBI escalonadas en `#b84a27`, `#1e4b7a`, `#246b56` y `#d97706`, y barra final de inversión neta en `#556173`.
   - **Curva de amortización (`#chart-cashflow`):** línea continua con área translúcida en terracota (`#b84a27`, `rgba(184, 74, 39, 0.13)`) para el flujo acumulado con ayudas, frente a línea discontinua azul pizarra (`#1e4b7a`) para el escenario sin subvenciones.
   - **Optimizador (`#chart-optimizer`):** barras agrupadas comparando Inversión neta (`#162133`) frente a VAN a 25 años (`#b84a27`).
-- **Asistente Conversacional y Paywall Stripe:**
-  - Hilo de chat en `#faf7f2` con mensajes de usuario alineados a la derecha en `#162133` y respuestas del asistente a la izquierda en `#ffffff`.
-  - Caja de datos faltantes en estilo `Amber Liquidity Warning` con chips de parámetros pendientes.
+- **Asistente Guiado y Paywall Unificado de Informe Final:**
+  - Barra de progreso superior en 3 pasos (`#assistant-stepper`) sobre el hilo de chat en `#faf7f2`.
+  - Tanto en Modo Asistente como en Modo Clásico (`#classic-paywall-card`), usar el simulador, el optimizador y el checklist resumido es gratuito; únicamente el **Informe Final oficial (HTML / PDF imprimible con flujo de caja a 25 años)** se desbloquea mediante Stripe Checkout (`19,00 €`).
   - Modal de autenticación centrado sobre velo `rgba(22, 33, 51, 0.60)` con pestañas `Iniciar sesión` / `Crear cuenta`.
 - **Inputs / Formularios:** Campos rectangulares limpios sobre `#ffffff` con borde `1px` `Strong Slate Hairline` y foco resaltado en `#b84a27`.
 

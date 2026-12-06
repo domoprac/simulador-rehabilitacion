@@ -13,10 +13,9 @@ El **Simulador de Rehabilitación (CPS Proyectos)** resuelve un problema financi
 Para equilibrar **adquisición orgánica sin fricción** y **monetización sostenible**, la plataforma adopta un modelo de dos capas alineado directamente con la configuración por defecto del backend (`REPORT_PRICE_CENTS=1900`, `REPORT_CURRENCY=eur` en `api/config.py`):
 
 1. **Capa abierta y gratuita (`0,00 €`):**
-   - El formulario clásico de la web (`/`, `/api/catalog`, `/api/presets`, `/api/simulate`, `/api/optimize`, `/api/report`, `/api/catastro/*`) permanece **100 % público sin registro ni pago**.
-   - El nuevo asistente conversacional multi-turno (`POST /api/assistant/message`) guía al propietario en lenguaje natural, solicita los datos faltantes, consulta referencias catastrales o parcelas de Navarra, compara escenarios y entrega una **estimación preliminar gratuita** respaldada por el motor determinista (`simulador/engine.py`).
-2. **Capa de desbloqueo de alto valor (`19,00 €` pago único por expediente):**
-   - Una vez validado el encaje preliminar, el usuario autenticado desbloquea mediante **Stripe Checkout** (`POST /api/payments/checkout` + verificación `/api/payments/confirm` y webhook firmado HMAC-SHA256 `/api/payments/webhook`) el **Informe Completo de Viabilidad y Ayudas** (JSON estructurado + versión HTML imprimible/exportable).
+   - Toda la experiencia interactiva de simulación y exploración permanece **100 % pública sin registro ni pago**: formulario clásico completo (`/api/catalog`, `/api/presets`, `/api/simulate`, `/api/optimize`, vista previa en `/api/report`, `/api/catastro/*`) y **Asistente Guiado multi-turno** (`POST /api/assistant/message`) con estimación preliminar gratuita y comparativa de 6 escenarios.
+2. **Capa de desbloqueo de alto valor (`19,00 €` pago único por Informe Final):**
+   - Únicamente si el cliente decide descargar/imprimir el **Informe Final oficial completo** (tanto desde el **Asistente Guiado** como desde el **Simulador Clásico** mediante `POST /api/assistant/sessions/from-simulation`), el usuario autenticado desbloquea vía **Stripe Checkout** (`POST /api/payments/checkout` + verificación `/api/payments/confirm` y webhook firmado HMAC-SHA256 `/api/payments/webhook`) el dossier técnico-financiero completo (JSON estructurado + documento HTML5 imprimible/PDF con flujo de caja anual a 25 años, desglose partida a partida con mediciones, ayudas/IRPF/CAEs/IBI, optimizador de 6 escenarios y checklist cronológico de trámites).
    - El importe se gobierna mediante las variables de entorno `REPORT_PRICE_CENTS` y `REPORT_CURRENCY`, permitiendo ajustar campañas, promociones o revisiones de tarifa sin modificar código fuente.
 
 ---

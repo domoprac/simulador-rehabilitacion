@@ -5,6 +5,10 @@
     authToken: "cps_auth_token",
     sessionId: "cps_assistant_session_id",
     pendingOrderId: "cps_pending_order_id",
+    guideDismissed: "cps_guide_dismissed",
+    classicSessionId: "cps_classic_session_id",
+    classicFingerprint: "cps_classic_fingerprint",
+    checkoutOrigin: "cps_checkout_origin",
   };
 
   function storageGet(key) {
@@ -69,6 +73,7 @@
       user: null,
       token: storageGet(STORAGE_KEYS.authToken) || null,
       modalMode: "login",
+      pendingPostAuthCheckout: null,
     },
     paymentConfig: {
       loaded: false,
@@ -76,6 +81,12 @@
       price_eur: 19.0,
       currency: "eur",
       stripe_configured: false,
+    },
+    classicReport: {
+      sessionId: storageGet(STORAGE_KEYS.classicSessionId) || null,
+      fingerprint: storageGet(STORAGE_KEYS.classicFingerprint) || null,
+      unlocked: false,
+      fullReport: null,
     },
     assistant: {
       sessionId: storageGet(STORAGE_KEYS.sessionId) || null,
@@ -232,7 +243,22 @@
     inp.inflacion_energia_pct = Math.max(0, Number(el("inflacion-pct").value) || 0);
     inp.tasa_descuento_pct = Math.max(0, Number(el("tasa-desc-pct").value) || 0);
     inp.horizonte_anos = Math.max(5, Math.min(40, Number(el("horizonte-anos").value) || 25));
+    updateSidebarSummaries(inp);
     return inp;
+  }
+
+  function updateSidebarSummaries(inp) {
+    if (!inp) return;
+    const fiscalMeta = el("summary-fiscal-meta");
+    if (fiscalMeta) {
+      const irpfTxt = inp.aplicar_irpf ? "IRPF" : "Sin IRPF";
+      const caesTxt = inp.aplicar_caes ? "CAEs" : "Sin CAEs";
+      fiscalMeta.textContent = `${irpfTxt} + ${caesTxt} · ICIO ${Number(inp.bonificacion_icio_pct || 0)}% · IBI ${Number(inp.bonificacion_ibi_pct || 0)}%`;
+    }
+    const financeMeta = el("summary-finance-meta");
+    if (financeMeta) {
+      financeMeta.textContent = `${Number(inp.financiado_pct || 0)}% financ. · ${Number(inp.plazo_prestamo_anos || 10)}a · ${Number(inp.horizonte_anos || 25)}a horiz.`;
+    }
   }
 
   function writeInputToForm(inp) {
@@ -263,6 +289,7 @@
     el("inflacion-pct").value = inp.inflacion_energia_pct;
     el("tasa-desc-pct").value = inp.tasa_descuento_pct;
     el("horizonte-anos").value = inp.horizonte_anos;
+    updateSidebarSummaries(inp);
   }
 
   function renderPartidasTable() {
@@ -565,7 +592,22 @@
       el("report-ia-box").hidden = true;
     }
 
-    el("checklist-tbody").innerHTML = rep.checklist_tramites
+    const allChecklist = Array.isArray(rep.checklist_tramites) ? rep.checklist_tramites : [];
+    const unlockedCurrent = isClassicReportUnlockedForCurrent();
+    const visibleChecklist = unlockedCurrent ? allChecklist : allChecklist.slice(0, 3);
+
+    const previewBadge = el("checklist-preview-badge");
+    if (previewBadge) {
+      previewBadge.textContent = unlockedCurrent
+        ? `Completo (${allChecklist.length})`
+        : `Vista previa (${visibleChecklist.length} de ${allChecklist.length})`;
+    }
+    const previewNote = el("checklist-preview-note");
+    if (previewNote) {
+      previewNote.hidden = unlockedCurrent;
+    }
+
+    el("checklist-tbody").innerHTML = visibleChecklist
       .map(
         (c) => `
       <tr>
@@ -582,6 +624,7 @@
   async function runAllUpdates() {
     const payload = readFormIntoInput();
     if (!payload) return;
+    updateClassicPaywallUI();
     try {
       const [simRes, optRes, repRes] = await Promise.all([
         fetch("/api/simulate", {
@@ -750,8 +793,59 @@
     });
 
     el("btn-refresh-report").addEventListener("click", runAllUpdates);
-    el("btn-print").addEventListener("click", () => window.print());
-    el("btn-report-print").addEventListener("click", () => window.print());
+    el("btn-print").addEventListener("click", handleClassicReportAction);
+    el("btn-report-print").addEventListener("click", handleClassicReportAction);
+    el("btn-classic-checkout")?.addEventListener("click", handleClassicCheckoutClick);
+    el("btn-classic-open-html")?.addEventListener("click", handleOpenClassicReportHtml);
+
+    // Onboarding guide & spotlight
+    el("btn-toggle-guide")?.addEventListener("click", () => {
+      const guide = el("onboarding-guide");
+      setGuideVisible(Boolean(guide && guide.hidden));
+    });
+    el("btn-dismiss-guide")?.addEventListener("click", () => setGuideVisible(false));
+    document.querySelectorAll(".guide-action-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const action = btn.dataset.guideAction;
+        if (action === "assistant") {
+          switchMode("assistant");
+          el("assistant-input")?.focus();
+        } else if (action === "optimizer") {
+          switchTab("optimizador");
+          el("tab-optimizador")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (action === "report") {
+          switchTab("informe");
+          el("classic-paywall-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    });
+
+    el("spotlight-assistant-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = el("spotlight-assistant-input");
+      const query = (input?.value || "").trim();
+      switchMode("assistant");
+      if (query) {
+        if (input) input.value = "";
+        sendAssistantMessage(query);
+      } else {
+        el("assistant-input")?.focus();
+      }
+    });
+    document.querySelectorAll(".spotlight-chip-btn").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const prompt = chip.dataset.prompt || "";
+        switchMode("assistant");
+        if (prompt) {
+          sendAssistantMessage(prompt);
+        }
+      });
+    });
+    el("btn-floating-assistant")?.addEventListener("click", () => {
+      switchMode("assistant");
+      el("assistant-input")?.focus();
+    });
+    el("btn-back-to-classic")?.addEventListener("click", () => switchMode("classic"));
 
     el("btn-export-json").addEventListener("click", () => {
       const payload = readFormIntoInput();
@@ -786,8 +880,14 @@
 
     // Mode switching
     el("btn-mode-classic")?.addEventListener("click", () => switchMode("classic"));
-    el("btn-mode-assistant")?.addEventListener("click", () => switchMode("assistant"));
-    el("btn-banner-open-assistant")?.addEventListener("click", () => switchMode("assistant"));
+    el("btn-mode-assistant")?.addEventListener("click", () => {
+      switchMode("assistant");
+      el("assistant-input")?.focus();
+    });
+    el("btn-banner-open-assistant")?.addEventListener("click", () => {
+      switchMode("assistant");
+      el("assistant-input")?.focus();
+    });
 
     // Auth modal & topbar
     el("btn-open-auth")?.addEventListener("click", () => openAuthModal("login"));
@@ -852,6 +952,110 @@
 
   const WELCOME_MESSAGE =
     "¡Hola! Soy el asistente de rehabilitación de **CPS Proyectos**. Cuéntame cómo es tu vivienda (superficie en m², provincia o referencia catastral y qué obras quieres hacer) y te calcularé al instante la estimación gratuita de ayudas, comparativa de escenarios o resolveré dudas sobre el catálogo.";
+
+  function computeClassicFingerprint(inp) {
+    if (!inp) return "";
+    try {
+      return JSON.stringify(inp);
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function isClassicReportUnlockedForCurrent() {
+    if (!state.classicReport.unlocked || !state.classicReport.sessionId || !state.currentInput) {
+      return false;
+    }
+    return computeClassicFingerprint(state.currentInput) === state.classicReport.fingerprint;
+  }
+
+  function setGuideVisible(visible) {
+    const guide = el("onboarding-guide");
+    const toggleBtn = el("btn-toggle-guide");
+    if (guide) guide.hidden = !visible;
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(Boolean(visible)));
+    storageSet(STORAGE_KEYS.guideDismissed, visible ? "0" : "1");
+  }
+
+  function initGuide() {
+    const dismissed = storageGet(STORAGE_KEYS.guideDismissed) === "1";
+    setGuideVisible(!dismissed);
+  }
+
+  function setClassicPaywallNotice(msg, isWarning = false) {
+    const box = el("classic-paywall-status");
+    if (!box) return;
+    if (!msg) {
+      box.hidden = true;
+      box.textContent = "";
+      box.classList.remove("is-warning");
+    } else {
+      box.textContent = msg;
+      box.classList.toggle("is-warning", Boolean(isWarning));
+      box.hidden = false;
+    }
+  }
+
+  function updateClassicPaywallUI() {
+    const priceCents = state.paymentConfig.price_cents || 1900;
+    const currency = state.paymentConfig.currency || "eur";
+    const formattedPrice = fmtCurrency(priceCents, currency);
+    const shortPrice = `${fmtNum(priceCents / 100, priceCents % 100 === 0 ? 0 : 2)} €`;
+
+    const unlocked = isClassicReportUnlockedForCurrent();
+    document.body.classList.toggle("classic-report-locked", !unlocked);
+
+    const priceBadge = el("classic-paywall-price");
+    if (priceBadge) priceBadge.textContent = formattedPrice;
+
+    const lockedBox = el("classic-locked-box");
+    const unlockedBox = el("classic-unlocked-box");
+    if (lockedBox) lockedBox.hidden = unlocked;
+    if (unlockedBox) unlockedBox.hidden = !unlocked;
+
+    const btnClassicCheckout = el("btn-classic-checkout");
+    if (btnClassicCheckout) {
+      btnClassicCheckout.textContent = `Desbloquear Informe Final vía Stripe · ${formattedPrice}`;
+    }
+
+    const btnPrint = el("btn-print");
+    if (btnPrint) {
+      btnPrint.textContent = unlocked ? "Abrir Informe PDF" : `Informe Final · ${shortPrice}`;
+    }
+
+    const btnTabReport = el("btn-report-print");
+    if (btnTabReport) {
+      btnTabReport.textContent = unlocked
+        ? "Abrir Informe Oficial (HTML / PDF)"
+        : `Desbloquear Informe (${shortPrice})`;
+    }
+  }
+
+  function updateAssistantStepper() {
+    const stepper = el("assistant-stepper");
+    if (!stepper) return;
+    const hasEstimate = Boolean(state.assistant.preliminaryEstimate || state.assistant.scenarioComparison);
+    const unlocked = Boolean(state.assistant.reportUnlocked && state.assistant.fullReport);
+
+    const s1 = stepper.querySelector('[data-step="1"]');
+    const s2 = stepper.querySelector('[data-step="2"]');
+    const s3 = stepper.querySelector('[data-step="3"]');
+
+    [s1, s2, s3].forEach((node) => {
+      if (node) node.classList.remove("is-active", "is-done");
+    });
+
+    if (unlocked) {
+      s1?.classList.add("is-done");
+      s2?.classList.add("is-done");
+      s3?.classList.add("is-done");
+    } else if (hasEstimate) {
+      s1?.classList.add("is-done");
+      s2?.classList.add("is-active");
+    } else {
+      s1?.classList.add("is-active");
+    }
+  }
 
   function switchMode(mode) {
     const isAssistant = mode === "assistant";
@@ -978,8 +1182,17 @@
 
       if (state.assistant.pendingPaymentConfirm) {
         await confirmPendingPayment();
+      } else if (state.auth.pendingPostAuthCheckout === "classic") {
+        state.auth.pendingPostAuthCheckout = null;
+        await handleClassicCheckoutClick();
+      } else if (state.auth.pendingPostAuthCheckout === "assistant") {
+        state.auth.pendingPostAuthCheckout = null;
+        await handleCheckoutClick();
       } else if (state.assistant.sessionId) {
         await restoreAssistantSession(state.assistant.sessionId, { silentNotFound: true });
+      }
+      if (state.classicReport.sessionId && !state.classicReport.unlocked) {
+        await checkClassicUnlockedStatus(state.classicReport.sessionId);
       }
     } catch (err) {
       if (errBox) {
@@ -998,6 +1211,9 @@
       // Clear local auth even if server call fails
     }
     setAuthState(null, null);
+    state.classicReport.unlocked = false;
+    state.classicReport.fullReport = null;
+    updateClassicPaywallUI();
     clearAssistantSessionDisplay();
     setPaywallNotice("Sesión cerrada. Inicia sesión para acceder a informes desbloqueados.", false);
     if (state.assistant.sessionId) {
@@ -1031,6 +1247,7 @@
         state.assistant.reportPriceCents = state.paymentConfig.price_cents;
         state.assistant.reportCurrency = state.paymentConfig.currency;
         updatePaywallUI();
+        updateClassicPaywallUI();
       }
     } catch (_) {
       // Keep default config
@@ -1311,6 +1528,7 @@
         );
       }
     }
+    updateAssistantStepper();
   }
 
   function renderFullReport(payload) {
@@ -1607,6 +1825,7 @@
     renderPreliminaryEstimate(null);
     renderScenarioComparison(null);
     updatePaywallUI();
+    updateAssistantStepper();
   }
 
   async function restoreAssistantSession(sessionId, { silentNotFound = false } = {}) {
@@ -1816,6 +2035,7 @@
       return;
     }
     if (!state.auth.user) {
+      state.auth.pendingPostAuthCheckout = "assistant";
       openAuthModal("login");
       return;
     }
@@ -1827,8 +2047,9 @@
     try {
       const sid = state.assistant.sessionId;
       const origin = window.location.origin;
-      const successUrl = `${origin}/?session_id=${encodeURIComponent(sid)}&payment=success&stripe_session_id={CHECKOUT_SESSION_ID}`;
-      const cancelUrl = `${origin}/?session_id=${encodeURIComponent(sid)}&payment=cancel`;
+      const successUrl = `${origin}/?session_id=${encodeURIComponent(sid)}&origin=assistant&payment=success&stripe_session_id={CHECKOUT_SESSION_ID}`;
+      const cancelUrl = `${origin}/?session_id=${encodeURIComponent(sid)}&origin=assistant&payment=cancel`;
+      storageSet(STORAGE_KEYS.checkoutOrigin, "assistant");
 
       const res = await apiFetch("/api/payments/checkout", {
         method: "POST",
@@ -1902,6 +2123,19 @@
         if (retryBtn) retryBtn.hidden = true;
 
         const targetSid = res.data.assistant_session_id || state.assistant.sessionId;
+        const originHint = pending.origin || storageGet(STORAGE_KEYS.checkoutOrigin) || "assistant";
+        storageRemove(STORAGE_KEYS.checkoutOrigin);
+
+        if (originHint === "classic" && targetSid) {
+          state.classicReport.sessionId = targetSid;
+          storageSet(STORAGE_KEYS.classicSessionId, targetSid);
+          await hydrateUnlockedClassicSession(targetSid);
+          switchMode("classic");
+          switchTab("informe");
+          setClassicPaywallNotice("");
+          return true;
+        }
+
         if (targetSid) {
           state.assistant.sessionId = targetSid;
           storageSet(STORAGE_KEYS.sessionId, targetSid);
@@ -1968,21 +2202,194 @@
     setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
   }
 
+  async function openReportHtmlForSession(sid, onError) {
+    if (!sid) return;
+    const usarIa = Boolean(el("assistant-usar-ia")?.checked);
+    const url = `/api/assistant/sessions/${encodeURIComponent(sid)}/report/html?usar_ia=${usarIa ? "true" : "false"}`;
+    const res = await apiFetch(url, {
+      headers: { Accept: "text/html" },
+    });
+    if (!res.ok) {
+      if (typeof onError === "function") onError(mapHttpError(res.status, res.detail));
+      return;
+    }
+    const blob = new Blob([res.text], { type: "text/html;charset=utf-8" });
+    const blobUrl = URL.createObjectURL(blob);
+    const win = window.open(blobUrl, "_blank", "noopener");
+    if (!win) {
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `informe-rehabilitacion-${sid.slice(0, 8)}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  }
+
+  async function handleOpenClassicReportHtml() {
+    if (!isClassicReportUnlockedForCurrent()) {
+      setClassicPaywallNotice("Desbloquea primero el Informe Final para esta configuración.", true);
+      return;
+    }
+    await openReportHtmlForSession(state.classicReport.sessionId, (err) => setClassicPaywallNotice(err, true));
+  }
+
+  function handleClassicReportAction() {
+    if (isClassicReportUnlockedForCurrent()) {
+      handleOpenClassicReportHtml();
+      return;
+    }
+    switchMode("classic");
+    switchTab("informe");
+    el("classic-paywall-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setClassicPaywallNotice(
+      "Usar el simulador es 100 % gratis. Desbloquea el Informe Final abajo si deseas descargar el dossier oficial PDF/HTML.",
+      false
+    );
+  }
+
+  async function checkClassicUnlockedStatus(sid) {
+    if (!sid || !state.auth.user) return false;
+    const res = await apiFetch(`/api/payments/status/${encodeURIComponent(sid)}`);
+    if (res.ok && res.data && res.data.unlocked) {
+      return await hydrateUnlockedClassicSession(sid);
+    }
+    return false;
+  }
+
+  async function hydrateUnlockedClassicSession(sid) {
+    if (!sid) return false;
+    const res = await apiFetch(`/api/assistant/sessions/${encodeURIComponent(sid)}/report`);
+    if (!res.ok || !res.data) {
+      return false;
+    }
+    state.classicReport.sessionId = sid;
+    state.classicReport.unlocked = true;
+    state.classicReport.fullReport = res.data;
+    if (res.data.input) {
+      state.currentInput = JSON.parse(JSON.stringify(res.data.input));
+      const fp = computeClassicFingerprint(state.currentInput);
+      state.classicReport.fingerprint = fp;
+      storageSet(STORAGE_KEYS.classicSessionId, sid);
+      storageSet(STORAGE_KEYS.classicFingerprint, fp);
+      writeInputToForm(state.currentInput);
+      renderPartidasTable();
+      await runAllUpdates();
+    }
+    updateClassicPaywallUI();
+    if (state.lastReport) renderReport(state.lastReport);
+    return true;
+  }
+
+  async function handleClassicCheckoutClick() {
+    const payload = readFormIntoInput();
+    if (!payload) return;
+
+    if (!state.auth.user) {
+      state.auth.pendingPostAuthCheckout = "classic";
+      setClassicPaywallNotice(
+        "Crea una cuenta gratuita o inicia sesión para guardar tu Informe Final y acceder a Stripe.",
+        false
+      );
+      openAuthModal("register");
+      return;
+    }
+
+    const btn = el("btn-classic-checkout");
+    if (btn) btn.disabled = true;
+    setClassicPaywallNotice("Preparando tu Informe Final y pasarela Stripe...", false);
+
+    try {
+      const fp = computeClassicFingerprint(payload);
+      const sessRes = await apiFetch("/api/assistant/sessions/from-simulation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: payload }),
+      });
+
+      if (!sessRes.ok || !sessRes.data?.session_id) {
+        setClassicPaywallNotice(mapHttpError(sessRes.status, sessRes.detail), true);
+        return;
+      }
+
+      const sid = sessRes.data.session_id;
+      state.classicReport.sessionId = sid;
+      state.classicReport.fingerprint = fp;
+      state.classicReport.unlocked = Boolean(sessRes.data.report_unlocked);
+      storageSet(STORAGE_KEYS.classicSessionId, sid);
+      storageSet(STORAGE_KEYS.classicFingerprint, fp);
+      storageSet(STORAGE_KEYS.checkoutOrigin, "classic");
+
+      if (sessRes.data.report_unlocked) {
+        await hydrateUnlockedClassicSession(sid);
+        return;
+      }
+
+      const origin = window.location.origin;
+      const successUrl = `${origin}/?session_id=${encodeURIComponent(sid)}&origin=classic&payment=success&stripe_session_id={CHECKOUT_SESSION_ID}`;
+      const cancelUrl = `${origin}/?session_id=${encodeURIComponent(sid)}&origin=classic&payment=cancel`;
+
+      const chkRes = await apiFetch("/api/payments/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: sid,
+          success_url: successUrl,
+          cancel_url: cancelUrl,
+        }),
+      });
+
+      if (chkRes.status === 409) {
+        await hydrateUnlockedClassicSession(sid);
+        return;
+      }
+
+      if (!chkRes.ok) {
+        setClassicPaywallNotice(mapHttpError(chkRes.status, chkRes.detail, "checkout"), true);
+        if (chkRes.status === 401) openAuthModal("login");
+        return;
+      }
+
+      const chkData = chkRes.data || {};
+      if (chkData.order_id) {
+        state.assistant.pendingOrderId = chkData.order_id;
+        storageSet(STORAGE_KEYS.pendingOrderId, chkData.order_id);
+      }
+
+      if (chkData.checkout_url) {
+        window.location.assign(chkData.checkout_url);
+      } else {
+        setClassicPaywallNotice("Stripe no devolvió URL de pago. Inténtalo de nuevo.", true);
+      }
+    } catch (_) {
+      setClassicPaywallNotice("Error de conexión al iniciar el pago con Stripe.", true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function initAssistantAndAuth() {
     const params = new URLSearchParams(window.location.search);
     const modeParam = params.get("mode");
+    const originParam = params.get("origin");
     const urlSessionId = params.get("session_id");
     const paymentParam = params.get("payment");
     const rawStripeSid = params.get("stripe_session_id");
     const validStripeSid =
       rawStripeSid && rawStripeSid !== "{CHECKOUT_SESSION_ID}" ? rawStripeSid : null;
 
-    if (urlSessionId) {
+    const isClassicReturn = originParam === "classic";
+
+    if (urlSessionId && !isClassicReturn) {
       state.assistant.sessionId = urlSessionId;
       storageSet(STORAGE_KEYS.sessionId, urlSessionId);
+    } else if (urlSessionId && isClassicReturn) {
+      state.classicReport.sessionId = urlSessionId;
+      storageSet(STORAGE_KEYS.classicSessionId, urlSessionId);
     }
 
-    if (modeParam === "assistant" || urlSessionId || paymentParam) {
+    if (modeParam === "assistant" || (!isClassicReturn && (urlSessionId || paymentParam))) {
       switchMode("assistant");
     }
 
@@ -1991,33 +2398,56 @@
 
     await Promise.all([fetchPaymentConfig(), fetchCurrentUser()]);
 
-    if (state.assistant.sessionId) {
+    if (!isClassicReturn && state.assistant.sessionId) {
       await restoreAssistantSession(state.assistant.sessionId, { silentNotFound: true });
+    }
+    if (state.classicReport.sessionId && state.auth.user && paymentParam !== "success") {
+      await checkClassicUnlockedStatus(state.classicReport.sessionId);
     }
 
     if (paymentParam === "cancel") {
-      setPaywallNotice("Pago cancelado. Tu estimación preliminar sigue disponible.", false);
+      if (isClassicReturn) {
+        switchMode("classic");
+        switchTab("informe");
+        setClassicPaywallNotice("Pago cancelado. Puedes seguir usando todo el simulador gratis.", false);
+      } else {
+        setPaywallNotice("Pago cancelado. Tu estimación preliminar sigue disponible.", false);
+      }
     } else if (paymentParam === "success") {
+      const effectiveOrigin = isClassicReturn ? "classic" : (storageGet(STORAGE_KEYS.checkoutOrigin) || "assistant");
       state.assistant.pendingPaymentConfirm = {
         stripe_session_id: validStripeSid,
         order_id: state.assistant.pendingOrderId || null,
+        origin: effectiveOrigin,
       };
+      if (effectiveOrigin === "classic") {
+        switchMode("classic");
+        switchTab("informe");
+      }
       if (state.auth.user) {
         await confirmPendingPayment();
       } else {
-        setPaywallNotice(
-          "Inicia sesión con tu cuenta para confirmar el pago y desbloquear el informe completo.",
-          true
-        );
+        if (effectiveOrigin === "classic") {
+          setClassicPaywallNotice(
+            "Inicia sesión con tu cuenta para confirmar el pago y descargar el Informe Final.",
+            true
+          );
+        } else {
+          setPaywallNotice(
+            "Inicia sesión con tu cuenta para confirmar el pago y desbloquear el informe completo.",
+            true
+          );
+        }
         openAuthModal("login");
       }
     }
 
-    if (paymentParam || rawStripeSid) {
+    if (paymentParam || rawStripeSid || originParam) {
       const cleanParams = new URLSearchParams(window.location.search);
       cleanParams.delete("payment");
       cleanParams.delete("stripe_session_id");
       cleanParams.delete("session_id");
+      cleanParams.delete("origin");
       if (state.mode === "assistant") cleanParams.set("mode", "assistant");
       const qs = cleanParams.toString();
       const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
@@ -2051,8 +2481,11 @@
 
   async function init() {
     bindEvents();
+    initGuide();
+    updateClassicPaywallUI();
     const params = new URLSearchParams(window.location.search);
-    if (params.get("mode") === "assistant" || params.get("session_id") || params.get("payment")) {
+    const isClassicReturn = params.get("origin") === "classic";
+    if (params.get("mode") === "assistant" || (!isClassicReturn && (params.get("session_id") || params.get("payment")))) {
       switchMode("assistant");
     }
     await Promise.all([initClassic(), initAssistantAndAuth()]);

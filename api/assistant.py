@@ -114,6 +114,19 @@ class UnlockedReportResponse(BaseModel):
     catastro: dict[str, Any] | None = None
 
 
+class SimulationSessionRequest(BaseModel):
+    input: SimulationInput
+    catastro: dict[str, Any] | None = None
+
+
+class SimulationSessionResponse(BaseModel):
+    session_id: str
+    report_unlocked: bool
+    report_price_cents: int
+    report_currency: str
+    preliminary_estimate: PreliminaryEstimate
+
+
 def get_catastro_fetcher() -> Callable[..., Any] | None:
     """Dependencia inyectable para sustituir consultas catastrales en tests offline."""
     return None
@@ -332,6 +345,69 @@ def post_assistant_message(
             llm_fetcher=llm_fetcher,
             settings=settings,
         )
+
+
+@router.post("/sessions/from-simulation", response_model=SimulationSessionResponse, status_code=status.HTTP_200_OK)
+def create_session_from_simulation(
+    payload: SimulationSessionRequest,
+    user: dict | None = Depends(get_optional_user),
+):
+    """Crea una sesión vinculable a Stripe Checkout conservando al céntimo la configuración del Simulador Clásico."""
+    settings = get_settings()
+    inp = payload.input
+    sim = run_simulation(inp)
+    opt = optimize_scenarios(inp)
+    estimate = _to_preliminary_estimate(sim)
+    comp_dict = _build_scenario_comparison_dict(opt)
+
+    active_ids = [p.id for p in inp.partidas if p.activa]
+    params: dict[str, Any] = {
+        "superficie_m2": inp.superficie_m2,
+        "tipo_vivienda": inp.tipo_vivienda,
+        "zona_climatica": inp.zona_climatica,
+        "letra_actual": inp.letra_actual,
+        "regimen_territorial": inp.regimen_territorial,
+        "nombre_proyecto": inp.nombre_proyecto,
+        "referencia_catastral": inp.referencia_catastral,
+        "financiado_pct": inp.financiado_pct,
+        "interes_prestamo_pct": inp.interes_prestamo_pct,
+        "plazo_prestamo_anos": inp.plazo_prestamo_anos,
+        "aplicar_irpf": inp.aplicar_irpf,
+        "aplicar_caes": inp.aplicar_caes,
+        "subvencion_personalizada_pct": inp.subvencion_personalizada_pct,
+        "tope_personalizado_eur": inp.tope_personalizado_eur,
+        "medidas_ids": active_ids,
+        "_exact_simulation_input": inp.model_dump(mode="json"),
+    }
+
+    session = create_assistant_session(
+        user_id=user["id"] if user else None,
+        title=inp.nombre_proyecto[:80],
+        params=params,
+        catastro=payload.catastro,
+        last_estimate=estimate.model_dump(),
+        last_optimize=comp_dict,
+        last_intent="estimacion_preliminar",
+    )
+    add_assistant_message(
+        session["id"],
+        "assistant",
+        (
+            f"Escenario cargado desde el Simulador Clásico: **{inp.nombre_proyecto}** "
+            f"({inp.superficie_m2:.0f} m², zona {inp.zona_climatica}, {len(active_ids)} partidas activas). "
+            f"Inversión bruta {sim.inversion_total:,.0f} € · Ayudas estimadas {sim.ayudas_y_fiscales_total:,.0f} € · "
+            f"Inversión neta {sim.inversion_neta_propietario:,.0f} €."
+        ),
+        metadata={"intent": "estimacion_preliminar", "source": "classic_simulator"},
+    )
+    unlocked = bool(user is not None and is_report_unlocked(user["id"], session["id"]))
+    return SimulationSessionResponse(
+        session_id=session["id"],
+        report_unlocked=unlocked,
+        report_price_cents=settings.report_price_cents,
+        report_currency=settings.report_currency,
+        preliminary_estimate=estimate,
+    )
 
 
 @router.get("/sessions/{session_id}", response_model=AssistantSessionDetailResponse, status_code=status.HTTP_200_OK)
