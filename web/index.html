@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=3">
+  <link rel="stylesheet" href="/static/styles.css?v=4">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <script src="/static/app.js?v=3" defer></script>
+  <script src="/static/app.js?v=4" defer></script>
 </head>
-<body>
+<body class="classic-report-locked">
   <header class="topbar no-print">
     <div class="container topbar-inner">
       <div class="brand-group">
@@ -21,19 +21,23 @@
       </div>
       <nav class="mode-switcher" aria-label="Modo de aplicación">
         <button type="button" id="btn-mode-classic" class="mode-btn is-active" data-mode="classic" aria-pressed="true">Simulador Clásico</button>
-        <button type="button" id="btn-mode-assistant" class="mode-btn" data-mode="assistant" aria-pressed="false">Asistente Conversacional</button>
+        <button type="button" id="btn-mode-assistant" class="mode-btn mode-btn-assistant" data-mode="assistant" aria-pressed="false">
+          <span class="mode-dot" aria-hidden="true"></span>
+          <span>Asistente Guiado</span>
+        </button>
       </nav>
       <div class="topbar-actions" id="classic-topbar-actions">
         <label class="preset-label" for="preset-select">Escenario:</label>
         <select id="preset-select" class="select-compact" aria-label="Seleccionar escenario predefinido"></select>
-        <button type="button" id="btn-export-json" class="btn btn-secondary">Exportar JSON</button>
-        <label class="btn btn-secondary btn-file" for="input-import-json">
+        <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">Exportar JSON</button>
+        <label class="btn btn-secondary btn-sm btn-file" for="input-import-json">
           Importar JSON
           <input type="file" id="input-import-json" accept="application/json">
         </label>
-        <button type="button" id="btn-print" class="btn btn-primary">Imprimir Informe</button>
+        <button type="button" id="btn-print" class="btn btn-primary">Informe Final · 19 €</button>
       </div>
       <div class="auth-topbar">
+        <button type="button" id="btn-toggle-guide" class="btn btn-ghost btn-sm" aria-expanded="true" aria-controls="onboarding-guide">? Guía</button>
         <button type="button" id="btn-open-auth" class="btn btn-secondary btn-sm">Iniciar sesión / Registro</button>
         <div id="auth-user-chip" class="auth-user-chip" hidden>
           <span id="auth-user-email" class="auth-user-email"></span>
@@ -46,7 +50,7 @@
   <main id="classic-view" class="container app-shell">
     <aside class="config-panel no-print" aria-label="Parámetros de simulación">
       <section class="panel-block">
-        <h2>1. Vivienda y Contexto</h2>
+        <h2>1. Tu vivienda — Datos básicos</h2>
         <div class="field">
           <label for="nombre-proyecto">Nombre del proyecto</label>
           <input type="text" id="nombre-proyecto" value="Vivienda Rural Unifamiliar (120 m²)">
@@ -88,6 +92,25 @@
             </select>
           </div>
         </div>
+        <div class="field">
+          <label for="regimen-territorial">Régimen territorial de ayudas</label>
+          <select id="regimen-territorial">
+            <option value="rural_reto_demografico" selected>Rural / Reto Demográfico (&lt;5.000 hab.)</option>
+            <option value="espana_general">España General (NextGen / PRTR)</option>
+            <option value="navarra_foral">Régimen Foral Navarra</option>
+            <option value="personalizado">Personalizado (% y tope manual)</option>
+          </select>
+        </div>
+        <div id="custom-regimen-fields" class="field-grid-2" hidden>
+          <div class="field">
+            <label for="subv-pers-pct">% Subvención</label>
+            <input type="number" id="subv-pers-pct" min="0" max="100" step="1" value="50">
+          </div>
+          <div class="field">
+            <label for="tope-pers-eur">Tope máximo (€)</label>
+            <input type="number" id="tope-pers-eur" min="0" max="250000" step="500" value="15000">
+          </div>
+        </div>
         <button type="button" id="btn-recalcular-mediciones" class="btn btn-ghost btn-full">
           Ajustar mediciones de envolvente a los m² actuales
         </button>
@@ -117,114 +140,154 @@
         </details>
       </section>
 
-      <section class="panel-block">
-        <h2>2. Subvenciones y Fiscalidad</h2>
-        <div class="field">
-          <label for="regimen-territorial">Régimen territorial</label>
-          <select id="regimen-territorial">
-            <option value="rural_reto_demografico" selected>Rural / Reto Demográfico (&lt;5.000 hab.)</option>
-            <option value="espana_general">España General (NextGen / PRTR)</option>
-            <option value="navarra_foral">Régimen Foral Navarra</option>
-            <option value="personalizado">Personalizado (% y tope manual)</option>
-          </select>
-        </div>
-        <div id="custom-regimen-fields" class="field-grid-2" hidden>
-          <div class="field">
-            <label for="subv-pers-pct">% Subvención</label>
-            <input type="number" id="subv-pers-pct" min="0" max="100" step="1" value="50">
+      <details class="panel-block panel-details" id="details-fiscal">
+        <summary class="panel-summary">
+          <span class="panel-summary-title">2. Opciones fiscales y municipales (avanzado)</span>
+          <span class="panel-summary-meta" id="summary-fiscal-meta">IRPF + CAEs · ICIO 50% · IBI 50%</span>
+        </summary>
+        <div class="panel-details-body">
+          <div class="toggle-list">
+            <label class="checkbox-row">
+              <input type="checkbox" id="aplicar-irpf" checked>
+              <span>Aplicar deducción IRPF (20/40/60% sobre neto)</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="aplicar-caes" checked>
+              <span>Monetizar CAEs (Certificados Ahorro)</span>
+            </label>
           </div>
-          <div class="field">
-            <label for="tope-pers-eur">Tope máximo (€)</label>
-            <input type="number" id="tope-pers-eur" min="0" max="250000" step="500" value="15000">
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="meses-cobro">Cobro ayuda (meses)</label>
+              <input type="number" id="meses-cobro" min="1" max="36" step="1" value="15">
+            </div>
+            <div class="field">
+              <label for="bonif-icio">Bonif. ICIO (%)</label>
+              <input type="number" id="bonif-icio" min="0" max="95" step="5" value="50">
+            </div>
           </div>
-        </div>
-        <div class="toggle-list">
-          <label class="checkbox-row">
-            <input type="checkbox" id="aplicar-irpf" checked>
-            <span>Aplicar deducción IRPF (20/40/60% sobre neto)</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="aplicar-caes" checked>
-            <span>Monetizar CAEs (Certificados Ahorro)</span>
-          </label>
-        </div>
-        <div class="field-grid-2">
-          <div class="field">
-            <label for="meses-cobro">Cobro ayuda (meses)</label>
-            <input type="number" id="meses-cobro" min="1" max="36" step="1" value="15">
-          </div>
-          <div class="field">
-            <label for="bonif-icio">Bonif. ICIO (%)</label>
-            <input type="number" id="bonif-icio" min="0" max="95" step="5" value="50">
-          </div>
-        </div>
-        <div class="field-grid-3">
-          <div class="field">
-            <label for="ibi-actual">IBI €/año</label>
-            <input type="number" id="ibi-actual" min="0" max="15000" step="25" value="450">
-          </div>
-          <div class="field">
-            <label for="bonif-ibi">Bonif. IBI %</label>
-            <input type="number" id="bonif-ibi" min="0" max="100" step="5" value="50">
-          </div>
-          <div class="field">
-            <label for="anos-ibi">Años IBI</label>
-            <input type="number" id="anos-ibi" min="0" max="10" step="1" value="3">
+          <div class="field-grid-3">
+            <div class="field">
+              <label for="ibi-actual">IBI €/año</label>
+              <input type="number" id="ibi-actual" min="0" max="15000" step="25" value="450">
+            </div>
+            <div class="field">
+              <label for="bonif-ibi">Bonif. IBI %</label>
+              <input type="number" id="bonif-ibi" min="0" max="100" step="5" value="50">
+            </div>
+            <div class="field">
+              <label for="anos-ibi">Años IBI</label>
+              <input type="number" id="anos-ibi" min="0" max="10" step="1" value="3">
+            </div>
           </div>
         </div>
-      </section>
+      </details>
 
-      <section class="panel-block">
-        <h2>3. Financiación y Energía</h2>
-        <div class="field-grid-3">
-          <div class="field">
-            <label for="financiado-pct">% Financiado</label>
-            <input type="number" id="financiado-pct" min="0" max="100" step="5" value="40">
+      <details class="panel-block panel-details" id="details-finance">
+        <summary class="panel-summary">
+          <span class="panel-summary-title">3. Financiación y energía (avanzado)</span>
+          <span class="panel-summary-meta" id="summary-finance-meta">40% financ. · 10a · 25a horizonte</span>
+        </summary>
+        <div class="panel-details-body">
+          <div class="field-grid-3">
+            <div class="field">
+              <label for="financiado-pct">% Financiado</label>
+              <input type="number" id="financiado-pct" min="0" max="100" step="5" value="40">
+            </div>
+            <div class="field">
+              <label for="interes-pct">Interés (%)</label>
+              <input type="number" id="interes-pct" min="0" max="25" step="0.2" value="4.0">
+            </div>
+            <div class="field">
+              <label for="plazo-anos">Plazo (años)</label>
+              <input type="number" id="plazo-anos" min="1" max="30" step="1" value="10">
+            </div>
           </div>
-          <div class="field">
-            <label for="interes-pct">Interés (%)</label>
-            <input type="number" id="interes-pct" min="0" max="25" step="0.2" value="4.0">
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="precio-termico">Precio kWh térmico (€)</label>
+              <input type="number" id="precio-termico" min="0.02" max="1.5" step="0.01" value="0.11">
+            </div>
+            <div class="field">
+              <label for="precio-electrico">Precio kWh eléctrico (€)</label>
+              <input type="number" id="precio-electrico" min="0.05" max="1.5" step="0.01" value="0.20">
+            </div>
           </div>
-          <div class="field">
-            <label for="plazo-anos">Plazo (años)</label>
-            <input type="number" id="plazo-anos" min="1" max="30" step="1" value="10">
+          <div class="field-grid-3">
+            <div class="field">
+              <label for="inflacion-pct">Inflac. energ. %</label>
+              <input type="number" id="inflacion-pct" min="0" max="15" step="0.5" value="3.0">
+            </div>
+            <div class="field">
+              <label for="tasa-desc-pct">Descuento %</label>
+              <input type="number" id="tasa-desc-pct" min="0" max="15" step="0.5" value="3.5">
+            </div>
+            <div class="field">
+              <label for="horizonte-anos">Horizonte (a)</label>
+              <input type="number" id="horizonte-anos" min="5" max="40" step="1" value="25">
+            </div>
           </div>
         </div>
-        <div class="field-grid-2">
-          <div class="field">
-            <label for="precio-termico">Precio kWh térmico (€)</label>
-            <input type="number" id="precio-termico" min="0.02" max="1.5" step="0.01" value="0.11">
-          </div>
-          <div class="field">
-            <label for="precio-electrico">Precio kWh eléctrico (€)</label>
-            <input type="number" id="precio-electrico" min="0.05" max="1.5" step="0.01" value="0.20">
-          </div>
-        </div>
-        <div class="field-grid-3">
-          <div class="field">
-            <label for="inflacion-pct">Inflac. energ. %</label>
-            <input type="number" id="inflacion-pct" min="0" max="15" step="0.5" value="3.0">
-          </div>
-          <div class="field">
-            <label for="tasa-desc-pct">Descuento %</label>
-            <input type="number" id="tasa-desc-pct" min="0" max="15" step="0.5" value="3.5">
-          </div>
-          <div class="field">
-            <label for="horizonte-anos">Horizonte (a)</label>
-            <input type="number" id="horizonte-anos" min="5" max="40" step="1" value="25">
-          </div>
-        </div>
-      </section>
+      </details>
     </aside>
 
     <section class="results-stage">
-      <div id="assistant-promo-banner" class="assistant-promo-banner no-print">
-        <div class="assistant-promo-copy">
-          <strong>¿Prefieres consultar en lenguaje natural?</strong>
-          <span>Describe tu vivienda o referencia catastral y obtén ayudas, comparativa de escenarios e informe completo.</span>
+      <section id="onboarding-guide" class="onboarding-guide no-print" aria-label="Guía rápida en 3 pasos">
+        <div class="guide-head">
+          <div>
+            <span class="badge-tag">Guía rápida · 3 pasos</span>
+            <h2>Simular y comparar es 100 % gratis — Solo pagas si descargas el Informe Final</h2>
+          </div>
+          <button type="button" id="btn-dismiss-guide" class="btn btn-ghost btn-sm" aria-label="Ocultar guía rápida">Ocultar guía</button>
         </div>
-        <button type="button" id="btn-banner-open-assistant" class="btn btn-primary btn-sm">Abrir Asistente Conversacional</button>
-      </div>
+        <div class="guide-steps">
+          <article class="guide-step-card">
+            <span class="guide-step-num">1</span>
+            <div class="guide-step-body">
+              <h3>Describe tu vivienda</h3>
+              <p>Escribe tu caso en el Asistente o ajusta solo los 5 datos básicos de la izquierda.</p>
+              <button type="button" class="btn btn-ghost btn-sm guide-action-btn" data-guide-action="assistant">Ir al Asistente →</button>
+            </div>
+          </article>
+          <article class="guide-step-card">
+            <span class="guide-step-num">2</span>
+            <div class="guide-step-body">
+              <h3>Compara opciones gratis</h3>
+              <p>Activa partidas o abre el Optimizador para ver 6 combinaciones sin registro.</p>
+              <button type="button" class="btn btn-ghost btn-sm guide-action-btn" data-guide-action="optimizer">Ver Optimizador →</button>
+            </div>
+          </article>
+          <article class="guide-step-card">
+            <span class="guide-step-num">3</span>
+            <div class="guide-step-body">
+              <h3>Descarga el Informe Final</h3>
+              <p>¿Te encajan los números? Desbloquea vía Stripe el dossier oficial PDF/HTML para tu técnico o banco.</p>
+              <button type="button" class="btn btn-ghost btn-sm guide-action-btn" data-guide-action="report">Ver Informe Final →</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="assistant-promo-banner" class="assistant-promo-banner assistant-spotlight no-print" aria-label="Acceso rápido al Asistente Conversacional">
+        <div class="assistant-spotlight-top">
+          <div class="assistant-promo-copy">
+            <span class="badge-tag badge-opt">Asistente CPS · Gratis</span>
+            <h2>¿Prefieres que te guiemos? Cuéntanos tu vivienda en una frase</h2>
+            <span>Calcula subvenciones, consulta tu Catastro y compara los 6 paquetes automáticamente sin tocar parámetros técnicos.</span>
+          </div>
+          <button type="button" id="btn-banner-open-assistant" class="btn btn-secondary btn-sm">Abrir vista completa</button>
+        </div>
+        <form id="spotlight-assistant-form" class="spotlight-form">
+          <label class="sr-only" for="spotlight-assistant-input">Describe tu vivienda para consultar al asistente</label>
+          <input type="text" id="spotlight-assistant-input" maxlength="600" placeholder="Ej.: Piso de 95 m² en Zaragoza, quiero cambiar ventanas y poner aerotermia">
+          <button type="submit" id="btn-spotlight-send" class="btn btn-primary">Consultar al Asistente</button>
+        </form>
+        <div class="spotlight-chips" aria-label="Consultas rápidas del asistente">
+          <button type="button" class="spotlight-chip-btn" data-prompt="Tengo un piso de 90 m² en Madrid y quiero cambiar ventanas e instalar aerotermia">Piso 90 m² (ventanas + aerotermia)</button>
+          <button type="button" class="spotlight-chip-btn" data-prompt="Tengo una casa unifamiliar de 140 m² en Navarra y quiero SATE, cubierta y fotovoltaica">Casa rural 140 m² en Navarra</button>
+          <button type="button" class="spotlight-chip-btn" data-prompt="Consulta la referencia catastral 9872023VH5797S0001WX y compara los escenarios">Ref. catastral + comparar escenarios</button>
+        </div>
+      </section>
 
       <div class="print-only print-header">
         <p class="eyebrow">CPS Proyectos · Simulador de Rehabilitación</p>
@@ -402,22 +465,29 @@
 
       <!-- TAB 4: INFORME Y TRÁMITES -->
       <section class="tab-panel" id="tab-informe" role="tabpanel" aria-labelledby="tab-btn-informe" tabindex="0" hidden>
+        <div class="print-locked-notice">
+          <strong>Vista preliminar gratuita · Informe Oficial Bloqueado</strong>
+          <p>Para descargar o imprimir el dossier completo oficial (desglose de partidas, ayudas, flujo de caja 25 años y checklist completo), desbloquéalo en la aplicación mediante Stripe.</p>
+        </div>
+
         <div class="card-block">
           <div class="block-head">
             <div>
-              <h3 id="report-title">Informe Ejecutivo Financiero</h3>
-              <p class="muted-note">Resumen técnico auditable y hoja de ruta administrativa.</p>
+              <h3 id="report-title">Vista Previa del Informe Ejecutivo</h3>
+              <p class="muted-note">El resumen y los hitos clave son gratuitos; el informe completo oficial PDF/HTML se desbloquea por pago único vía Stripe.</p>
             </div>
             <div class="report-actions no-print">
-              <button type="button" id="btn-refresh-report" class="btn btn-secondary">Regenerar informe</button>
-              <button type="button" id="btn-report-print" class="btn btn-primary">Imprimir / PDF</button>
+              <button type="button" id="btn-refresh-report" class="btn btn-secondary">Actualizar vista previa</button>
+              <button type="button" id="btn-report-print" class="btn btn-primary">Desbloquear Informe Final</button>
             </div>
           </div>
           <div class="report-prose">
-            <h4>Resumen ejecutivo</h4>
+            <h4>Resumen ejecutivo (vista previa gratuita)</h4>
             <p id="report-summary">—</p>
-            <h4>Diagnóstico de amortización y rentabilidad</h4>
-            <p id="report-diagnosis">—</p>
+            <div id="report-diagnosis-wrap">
+              <h4>Diagnóstico de amortización y rentabilidad</h4>
+              <p id="report-diagnosis">—</p>
+            </div>
             <div id="report-ia-box" class="ia-box" hidden>
               <h4>Síntesis narrativa (Groq)</h4>
               <p id="report-ia-text"></p>
@@ -425,8 +495,43 @@
           </div>
         </div>
 
-        <div class="card-block">
-          <h3>Checklist Cronológico de Trámites</h3>
+        <section id="classic-paywall-card" class="card-block paywall-card no-print">
+          <div class="block-head">
+            <div>
+              <h3>Informe Final Oficial (PDF / HTML Imprimible)</h3>
+              <p class="muted-note">Simular y comparar escenarios es siempre gratuito. Paga solo si necesitas el informe completo para tu técnico, banco o solicitud de ayudas.</p>
+            </div>
+            <span id="classic-paywall-price" class="badge-tag badge-opt">19,00 €</span>
+          </div>
+
+          <div id="classic-locked-box">
+            <ul class="paywall-perks">
+              <li>Documento oficial CPS listo para imprimir o guardar en PDF con todos los cálculos auditables</li>
+              <li>Desglose partida a partida (elegible vs. habitabilidad, mediciones e ICIO neto)</li>
+              <li>Detalle completo de subvenciones, IRPF neto, CAEs, IBI y liquidez puente máxima</li>
+              <li>Tabla anual de flujo de caja a 25 años, comparativa de 6 escenarios y checklist cronológico</li>
+            </ul>
+            <div id="classic-paywall-status" class="assistant-notice" hidden role="status"></div>
+            <div class="paywall-actions">
+              <button type="button" id="btn-classic-checkout" class="btn btn-primary btn-full">
+                Desbloquear Informe Final vía Stripe · 19,00 €
+              </button>
+            </div>
+          </div>
+
+          <div id="classic-unlocked-box" class="paywall-unlocked-box" hidden>
+            <div class="assistant-notice">
+              Informe Final desbloqueado para este escenario. Puedes abrirlo y guardarlo en PDF siempre que quieras.
+            </div>
+            <div class="paywall-unlocked-actions">
+              <button type="button" id="btn-classic-open-html" class="btn btn-primary">Abrir Informe Final (HTML / PDF)</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="card-block checklist-card">
+          <h3>Checklist Cronológico de Trámites <span id="checklist-preview-badge" class="badge-tag">Vista previa</span></h3>
+          <p class="muted-note" id="checklist-preview-note">Mostrando los primeros hitos críticos. El Informe Final incluye la hoja de ruta completa con flujo de caja y detalle de ayudas.</p>
           <div class="table-wrap" role="region" aria-label="Checklist cronológico de trámites" tabindex="0">
             <table class="data-table">
               <thead>
@@ -478,11 +583,28 @@
     </section>
   </main>
 
-  <section id="assistant-view" class="container assistant-shell" hidden aria-label="Asistente conversacional de ayudas">
-    <div class="print-only print-header assistant-print-only">
-      <p class="eyebrow">CPS Proyectos · Asistente de Rehabilitación</p>
-      <h2 id="assistant-print-title">Informe Completo de Rehabilitación</h2>
+  <section id="assistant-view" class="container assistant-view-wrap" hidden aria-label="Asistente conversacional de ayudas">
+    <div id="assistant-stepper" class="assistant-stepper no-print" aria-label="Progreso del asistente">
+      <div class="stepper-item is-active" data-step="1">
+        <span class="stepper-num">1</span>
+        <span class="stepper-text">Describe tu vivienda</span>
+      </div>
+      <div class="stepper-item" data-step="2">
+        <span class="stepper-num">2</span>
+        <span class="stepper-text">Revisa ayudas y escenarios (Gratis)</span>
+      </div>
+      <div class="stepper-item" data-step="3">
+        <span class="stepper-num">3</span>
+        <span class="stepper-text">Descarga el Informe Final</span>
+      </div>
+      <button type="button" id="btn-back-to-classic" class="btn btn-ghost btn-sm">← Simulador Clásico</button>
     </div>
+
+    <div class="assistant-shell">
+      <div class="print-only print-header assistant-print-only">
+        <p class="eyebrow">CPS Proyectos · Asistente de Rehabilitación</p>
+        <h2 id="assistant-print-title">Informe Completo de Rehabilitación</h2>
+      </div>
 
     <div class="assistant-chat-panel card-block no-print">
       <div class="block-head assistant-chat-head">
@@ -585,8 +707,8 @@
       <section id="assistant-paywall-card" class="card-block paywall-card">
         <div class="block-head">
           <div>
-            <h3>Informe Completo y Hoja de Ruta</h3>
-            <p class="muted-note">Flujo de caja a 25 años, liquidez puente, desglose de ayudas, checklist y PDF/HTML imprimible.</p>
+            <h3>Informe Final Oficial y Hoja de Ruta</h3>
+            <p class="muted-note">Consultar al asistente y comparar escenarios es 100 % gratis. Solo pagas si deseas el dossier completo descargable.</p>
           </div>
           <span id="paywall-price-label" class="badge-tag badge-opt">19,00 €</span>
         </div>
@@ -624,8 +746,16 @@
           <div id="assistant-full-report-container" class="assistant-full-report"></div>
         </div>
       </section>
-    </aside>
+      </aside>
+    </div>
   </section>
+
+  <button type="button" id="btn-floating-assistant" class="assistant-fab no-print" aria-label="Abrir Asistente Guiado de Rehabilitación">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>Asistente CPS · Gratis</span>
+  </button>
 
   <div id="auth-modal" class="modal-backdrop no-print" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div class="modal-card">

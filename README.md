@@ -21,7 +21,8 @@ Decidir una rehabilitación de vivienda suele fallar por tres puntos ciegos que 
 
 ## Funcionalidades principales
 
-- **Asistente conversacional multi-turno y Stripe:** modo conversacional integrado en la web donde el usuario consulta en lenguaje natural, obtiene una estimación preliminar gratuita (con comparativa de escenarios y consulta catastral) y puede registrarse y desbloquear el informe completo mediante Stripe (`19,00 €` configurable vía `REPORT_PRICE_CENTS`). El simulador clásico sigue operando gratis y sin registro.
+- **Asistente Guiado multi-turno y Guía en 3 pasos:** acceso destacado desde la pantalla principal (con consulta rápida en una frase, chips de inicio y botón flotante) y guía colapsable en 3 pasos. Simular en el modo clásico, consultar al asistente, cruzar el Catastro y comparar los 6 escenarios es **100 % gratuito y sin registro**.
+- **Informe Final oficial de pago único (Stripe Checkout):** tanto desde el Asistente Guiado como desde el Simulador Clásico (`POST /api/assistant/sessions/from-simulation`), el usuario solo pasa por caja (`19,00 €` configurable vía `REPORT_PRICE_CENTS`) si decide descargar/imprimir el **Informe Final oficial en PDF/HTML** (desglose por partidas con mediciones, ayudas/IRPF/CAEs/IBI, liquidez puente, flujo de caja anual a 25 años, comparativa de 6 escenarios y checklist cronológico).
 - **Presets configurables:** 4 escenarios de partida listos para explorar (*Vivienda Rural Unifamiliar 120 m²*, *Piso Urbano Bloque 85 m²*, *Unifamiliar Cubierta Soleada 150 m²*, *Reforma Integral + Habitabilidad 110 m²*).
 - **Editor en vivo de partidas de obra:** activación/desactivación y ajuste de superficie (`m²`) o coste unitario (`€/m²` / `€`) en partidas de envolvente, climatización, renovables y habitabilidad.
 - **Optimizador multi-escenario:** compara automáticamente paquetes alternativos frente a la configuración actual destacando el **óptimo de Payback**, **óptimo de VAN** y **máxima cobertura de subvención**, aplicables con un clic.
@@ -112,6 +113,7 @@ La suite valida:
 | `POST` | `/api/optimize` | Evalúa y rankea paquetes alternativos de rehabilitación. |
 | `POST` | `/api/report` | Genera informe ejecutivo del simulador clásico (abierto). |
 | `POST` | `/api/assistant/message` | Envía turno al asistente conversacional y devuelve estimación preliminar gratuita. |
+| `POST` | `/api/assistant/sessions/from-simulation` | Crea una sesión vinculable a Stripe conservando al céntimo el escenario del Simulador Clásico. |
 | `GET` | `/api/assistant/sessions/{session_id}` | Recupera historial y estado de sesión conversacional. |
 | `GET` | `/api/assistant/sessions/{session_id}/report` | Devuelve informe completo JSON (requiere autenticación y pago confirmado). |
 | `GET` | `/api/assistant/sessions/{session_id}/report/html` | Devuelve informe completo imprimible HTML (requiere autenticación y pago). |

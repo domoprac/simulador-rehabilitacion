@@ -538,3 +538,106 @@ def test_auth_paywall_gating_stripe_checkout_configurable_price_and_xss_safe_rep
     assert r_rep_html.status_code == 200
     assert "text/html" in r_rep_html.headers.get("content-type", "")
     assert xss_probe not in r_rep_html.text
+
+
+def test_from_simulation_bridge_preserves_exact_classic_input_and_unlocks_paid_html_report(client: TestClient):
+    presets = client.get("/api/presets").json()["presets"]
+    custom_input = dict(presets[0]["input"])
+    custom_input["nombre_proyecto"] = "Reforma Personalizada <script>alert(1)</script>"
+    custom_input["superficie_m2"] = 138.0
+    custom_input["financiado_pct"] = 55.0
+    custom_partidas = list(custom_input["partidas"])
+    for p in custom_partidas:
+        if p["id"] == "envolvente_sate":
+            p["activa"] = True
+            p["coste_unitario"] = 132.5
+        elif p["id"] == "ventanas_eficientes":
+            p["activa"] = True
+            p["cantidad"] = 28.0
+        else:
+            p["activa"] = False
+    custom_input["partidas"] = custom_partidas
+
+    expected_sim = client.post("/api/simulate", json=custom_input).json()
+
+    r_bridge = client.post("/api/assistant/sessions/from-simulation", json={"input": custom_input})
+    assert r_bridge.status_code == 200
+    b_data = r_bridge.json()
+    sid = b_data["session_id"]
+    assert b_data["report_unlocked"] is False
+    assert b_data["report_price_cents"] == 1900
+    assert b_data["preliminary_estimate"]["inversion_total"] == pytest.approx(expected_sim["inversion_total"])
+
+    # Strictly gated before auth (401) and payment (402)
+    assert client.get(f"/api/assistant/sessions/{sid}/report").status_code == 401
+    assert client.get(f"/api/assistant/sessions/{sid}/report/html").status_code == 401
+
+    r_reg = client.post(
+        "/api/auth/register",
+        json={"email": "clasico@example.com", "password": "Password123!", "nombre": "Clara"},
+    )
+    assert r_reg.status_code == 201
+    bearer = {"Authorization": f"Bearer {r_reg.json()['access_token']}"}
+    assert client.get(f"/api/assistant/sessions/{sid}/report", headers=bearer).status_code == 402
+    assert client.get(f"/api/assistant/sessions/{sid}/report/html", headers=bearer).status_code == 402
+
+    captured_form: dict = {}
+    app.dependency_overrides[get_stripe_client] = _mock_stripe_client(
+        paid=True,
+        checkout_session_id="cs_test_classic_bridge_001",
+        captured_checkout_form=captured_form,
+    )
+    r_chk = client.post("/api/payments/checkout", json={"session_id": sid}, headers=bearer)
+    assert r_chk.status_code == 200
+    r_conf = client.post(
+        "/api/payments/confirm",
+        json={"stripe_session_id": "cs_test_classic_bridge_001"},
+        headers=bearer,
+    )
+    assert r_conf.status_code == 200
+    assert r_conf.json()["unlocked"] is True
+
+    r_rep = client.get(f"/api/assistant/sessions/{sid}/report", headers=bearer)
+    assert r_rep.status_code == 200
+    rep = r_rep.json()
+    assert rep["input"]["financiado_pct"] == 55.0
+    assert rep["simulation"]["inversion_total"] == pytest.approx(expected_sim["inversion_total"])
+    assert rep["simulation"]["inversion_neta_propietario"] == pytest.approx(
+        expected_sim["inversion_neta_propietario"]
+    )
+
+    r_html = client.get(f"/api/assistant/sessions/{sid}/report/html", headers=bearer)
+    assert r_html.status_code == 200
+    html_text = r_html.text
+    assert "#faf7f2" in html_text
+    assert "#b84a27" in html_text
+    assert "Flujo de Caja Anual" in html_text
+    assert "<script>alert(1)</script>" not in html_text
+
+
+def test_ui_onboarding_guide_assistant_spotlight_and_classic_paywall_hooks(client: TestClient):
+    r_html = client.get("/")
+    assert r_html.status_code == 200
+    html = r_html.text
+
+    for expected_hook in (
+        "/static/styles.css?v=4",
+        "/static/app.js?v=4",
+        'id="onboarding-guide"',
+        'id="btn-toggle-guide"',
+        'id="btn-dismiss-guide"',
+        'id="spotlight-assistant-form"',
+        'id="spotlight-assistant-input"',
+        'id="btn-floating-assistant"',
+        'id="details-fiscal"',
+        'id="details-finance"',
+        'id="assistant-stepper"',
+        'id="classic-paywall-card"',
+        'id="btn-classic-checkout"',
+        'id="btn-classic-open-html"',
+    ):
+        assert expected_hook in html, f"Missing UX/paywall hook: {expected_hook}"
+
+    r_js = client.get("/static/app.js")
+    assert r_js.status_code == 200
+    assert "/api/assistant/sessions/from-simulation" in r_js.text

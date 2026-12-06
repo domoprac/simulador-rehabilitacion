@@ -15,8 +15,8 @@ Follow these repository rules on every task and Pull Request:
 - Keep responsive layout intact with `0px` horizontal overflow on mobile viewports (`390x844`).
 
 ## 3. Auth, Payments & Secrets Hygiene
-- **Simulador Clásico** must remain 100% free and accessible without login.
-- **Asistente Conversacional** provides a free preliminary estimate and gates the full report download/unlock behind Stripe Checkout (`REPORT_PRICE_CENTS=1900`, `eur`), verified via HMAC-SHA256 at `/api/payments/webhook`.
+- **Simulador Clásico & Asistente Guiado** must remain 100% free and accessible without login for simulation, optimization, catastro lookup, and preliminary results.
+- **Pago único Stripe (`REPORT_PRICE_CENTS=1900`, `eur`) SOLO para el Informe Final descargable/imprimible**, unificado tanto para sesiones conversacionales como para configuraciones del Simulador Clásico (`POST /api/assistant/sessions/from-simulation`), verified via HMAC-SHA256 at `/api/payments/webhook`.
 - Never hardcode, log, or commit `AUTH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or `.env`.
 
 ## 4. Verification & Git Workflow

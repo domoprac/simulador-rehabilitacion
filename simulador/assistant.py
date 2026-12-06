@@ -937,6 +937,12 @@ def build_simulation_input_from_state(
 ) -> SimulationInput:
     """Materializa un SimulationInput determinista idéntico al motor clásico a partir del estado conversacional."""
     p = params or {}
+    exact_payload = p.get("_exact_simulation_input")
+    if isinstance(exact_payload, dict):
+        try:
+            return SimulationInput(**exact_payload)
+        except Exception:
+            pass
     sup_raw = p.get("superficie_m2") or (catastro or {}).get("superficie_m2") or 120.0
     superficie_m2 = min(max(float(sup_raw), 10.1), 5000.0)
     tipo_vivienda: TipoVivienda = p.get("tipo_vivienda") or "unifamiliar"
@@ -1969,45 +1975,86 @@ def render_full_report_html(report_payload: dict[str, Any]) -> str:
     opt = opt_raw.model_dump() if hasattr(opt_raw, "model_dump") else dict(opt_raw)
     rep = rep_raw.model_dump() if hasattr(rep_raw, "model_dump") else dict(rep_raw)
 
+    input_partidas_map = {
+        str(ip.get("id")): ip
+        for ip in (sim_input.get("partidas") or [])
+        if isinstance(ip, dict) and ip.get("id")
+    }
+
     partidas_rows = "".join(
-        f"<tr><td>{_e(p['nombre'])}</td><td>{_e(p['categoria'])}</td>"
-        f"<td>{'Sí' if p['elegible_subvencion'] else 'No'}</td>"
-        f"<td class='num'>{p['subtotal']:,.2f} €</td>"
-        f"<td class='num'>{p['peso_pct']:.1f}%</td></tr>"
+        f"<tr>"
+        f"<td><strong>{_e(p['nombre'])}</strong></td>"
+        f"<td>{_e(p['categoria'])}</td>"
+        f"<td>{'Elegible' if p['elegible_subvencion'] else 'Habitabilidad'}</td>"
+        f"<td class='num'>{(input_partidas_map.get(str(p.get('id'))) or {}).get('cantidad', 0):,.1f} "
+        f"{_e((input_partidas_map.get(str(p.get('id'))) or {}).get('unidad', ''))}</td>"
+        f"<td class='num'>{(input_partidas_map.get(str(p.get('id'))) or {}).get('coste_unitario', 0):,.2f} €</td>"
+        f"<td class='num'><strong>{p['subtotal']:,.2f} €</strong></td>"
+        f"<td class='num'>{p['peso_pct']:.1f}%</td>"
+        f"</tr>"
         for p in sim.get("desglose_partidas", [])
         if p.get("activa")
-    )
+    ) or "<tr><td colspan='7'>Sin partidas activas seleccionadas.</td></tr>"
 
     ayudas_rows = "".join(
-        f"<tr><td>{_e(a['nombre'])}</td><td>{_e(a['concepto'])}</td>"
-        f"<td class='num'>{a['monto']:,.2f} €</td><td>{_e(a['plazo_orientativo'])}</td></tr>"
+        f"<tr>"
+        f"<td><strong>{_e(a['nombre'])}</strong></td>"
+        f"<td>{_e(a['concepto'])}</td>"
+        f"<td>{_e(a.get('tramite', '—'))}</td>"
+        f"<td>{_e(a['plazo_orientativo'])}</td>"
+        f"<td class='num'><strong>{a['monto']:,.2f} €</strong></td>"
+        f"</tr>"
         for a in sim.get("desglose_ayudas", [])
-    )
+    ) or "<tr><td colspan='5'>No hay subvenciones ni incentivos fiscales activos para esta configuración.</td></tr>"
 
     esc_rows_list: list[str] = []
     for esc_item in opt.get("escenarios", []):
         pb_val = esc_item.get("payback_simple_con_ayudas")
         pb_cell = f"{pb_val:.1f} a" if pb_val is not None else "N/D"
-        tag_html = f" · <strong>{_e(esc_item['etiqueta_optimo'])}</strong>" if esc_item.get("etiqueta_optimo") else ""
+        tag_html = f" <span class='tag-opt'>{_e(esc_item['etiqueta_optimo'])}</span>" if esc_item.get("etiqueta_optimo") else ""
         esc_rows_list.append(
-            f"<tr><td>{_e(esc_item['nombre'])}{tag_html}</td>"
+            f"<tr><td><strong>{_e(esc_item['nombre'])}</strong>{tag_html}</td>"
             f"<td class='num'>{esc_item['inversion_total']:,.0f} €</td>"
             f"<td class='num'>{esc_item['subvenciones_total']:,.0f} €</td>"
-            f"<td class='num'>{esc_item['inversion_neta']:,.0f} €</td>"
+            f"<td class='num'><strong>{esc_item['inversion_neta']:,.0f} €</strong></td>"
             f"<td class='num'>{esc_item['ahorro_epnr_pct']:.1f}% ({_e(esc_item['letra_estimada'])})</td>"
             f"<td class='num'>{pb_cell}</td>"
             f"<td class='num'>{esc_item['van_con_ayudas']:,.0f} €</td></tr>"
         )
     esc_rows = "".join(esc_rows_list)
 
+    cashflow_rows = "".join(
+        f"<tr>"
+        f"<td><strong>{int(r.get('anio', 0))}</strong></td>"
+        f"<td class='num'>{float(r.get('ahorro_energetico', 0)):,.0f} €</td>"
+        f"<td class='num'>{float(r.get('subvencion_cobrada', 0)):,.0f} €</td>"
+        f"<td class='num'>{float(r.get('bonificacion_fiscal', 0)):,.0f} €</td>"
+        f"<td class='num'>{float(r.get('cuota_prestamo', 0)):,.0f} €</td>"
+        f"<td class='num'>{float(r.get('mantenimiento_y_reposicion', 0)):,.0f} €</td>"
+        f"<td class='num'>{float(r.get('flujo_neto_anual', 0)):,.0f} €</td>"
+        f"<td class='num'><strong>{float(r.get('flujo_acumulado_con_ayudas', 0)):,.0f} €</strong></td>"
+        f"<td class='num'>{float(r.get('flujo_acumulado_sin_ayudas', 0)):,.0f} €</td>"
+        f"</tr>"
+        for r in sim.get("flujo_caja", [])
+    ) or "<tr><td colspan='9'>Sin flujo de caja disponible.</td></tr>"
+
     checklist_rows = "".join(
-        f"<li><strong>[{_e(c['fase'])}] {_e(c['hito'])}</strong> "
-        f"(<em>{_e(c['criticidad'])}</em> — {_e(c['responsable'])}): {_e(c['detalle'])}</li>"
+        f"<tr>"
+        f"<td><strong>{_e(c['fase'])}</strong></td>"
+        f"<td>{_e(c['hito'])}</td>"
+        f"<td>{_e(c['responsable'])}</td>"
+        f"<td><span class='tag-crit'>{_e(c['criticidad'])}</span></td>"
+        f"<td>{_e(c['detalle'])}</td>"
+        f"</tr>"
         for c in rep.get("checklist_tramites", [])
     )
 
     alertas_items = "".join(f"<li>{_e(al)}</li>" for al in rep.get("alertas_liquidez", []))
-    alertas_html = f"<section><h2>Alertas de Liquidez y Riesgo</h2><ul>{alertas_items}</ul></section>" if alertas_items else ""
+    alertas_html = (
+        f"<section class='alert-box'><h2>Alertas de Liquidez y Riesgo</h2><ul>{alertas_items}</ul></section>"
+        if alertas_items
+        else ""
+    )
 
     catastro_html = ""
     if isinstance(catastro, dict):
@@ -2023,7 +2070,7 @@ def render_full_report_html(report_payload: dict[str, Any]) -> str:
         )
 
     narrativa_html = (
-        f"<section><h2>Recomendación IA</h2><p>{_e(rep['narrativa_ia'])}</p></section>"
+        f"<section class='ia-note'><h2>Recomendación Narrativa</h2><p>{_e(rep['narrativa_ia'])}</p></section>"
         if rep.get("narrativa_ia")
         else ""
     )
@@ -2033,6 +2080,13 @@ def render_full_report_html(report_payload: dict[str, Any]) -> str:
         if sim.get("payback_simple_con_ayudas") is not None
         else "Superior al horizonte"
     )
+    tir_str = (
+        f"{sim['tir_con_ayudas_pct']:.1f} %"
+        if sim.get("tir_con_ayudas_pct") is not None
+        else "N/D"
+    )
+    regimen_key = str(sim_input.get("regimen_territorial") or "rural_reto_demografico")
+    regimen_nombre = REGIMENES_TERRITORIALES.get(regimen_key, {}).get("nombre", regimen_key)
 
     return f"""<!DOCTYPE html>
 <html lang="es">
@@ -2040,80 +2094,292 @@ def render_full_report_html(report_payload: dict[str, Any]) -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{_e(rep.get('titulo', 'Informe Completo de Rehabilitación'))}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    body {{ font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #1f2937; margin: 2rem auto; max-width: 980px; padding: 0 1.25rem; line-height: 1.5; }}
-    header {{ border-bottom: 2px solid #0f766e; padding-bottom: 1rem; margin-bottom: 1.5rem; }}
-    h1 {{ font-size: 1.5rem; margin: 0 0 0.25rem; color: #0f172a; }}
-    h2 {{ font-size: 1.15rem; margin-top: 1.6rem; color: #0f766e; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.25rem; }}
-    .meta {{ color: #4b5563; font-size: 0.9rem; }}
-    .kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin: 1rem 0; }}
-    .kpi {{ border: 1px solid #d1d5db; border-radius: 8px; padding: 0.75rem; background: #f9fafb; }}
-    .kpi-label {{ font-size: 0.8rem; color: #6b7280; }}
-    .kpi-val {{ font-size: 1.15rem; font-weight: 700; color: #111827; }}
-    .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.5rem; background: #f8fafc; padding: 0.75rem; border-radius: 6px; border: 1px solid #e2e8f0; }}
-    table {{ width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.9rem; }}
-    th, td {{ border: 1px solid #e5e7eb; padding: 0.45rem 0.6rem; text-align: left; }}
-    th {{ background: #f3f4f6; font-weight: 600; }}
-    td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
-    @media print {{ body {{ margin: 0; max-width: none; }} }}
+    :root {{
+      --bg-page: #faf7f2;
+      --bg-surface: #f1ebe1;
+      --bg-card: #ffffff;
+      --bg-ink: #162133;
+      --cobalt: #1e4b7a;
+      --text-primary: #17202e;
+      --text-muted: #556173;
+      --accent: #b84a27;
+      --accent-soft: rgba(184, 74, 39, 0.10);
+      --hairline: rgba(23, 32, 46, 0.14);
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+      background: var(--bg-page);
+      color: var(--text-primary);
+      margin: 0;
+      padding: 0 1.25rem 3rem;
+      line-height: 1.5;
+    }}
+    .report-shell {{
+      max-width: 1020px;
+      margin: 1.5rem auto 0;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-top: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 2rem 2.25rem;
+      box-shadow: 0 4px 18px rgba(22, 33, 51, 0.05);
+    }}
+    .print-toolbar {{
+      max-width: 1020px;
+      margin: 1.25rem auto 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--bg-surface);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+    }}
+    .toolbar-info {{ font-size: 0.85rem; color: var(--text-muted); }}
+    .btn-print-doc {{
+      background: var(--accent);
+      color: #ffffff;
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      padding: 0.55rem 1rem;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }}
+    header {{
+      border-bottom: 1px solid var(--hairline);
+      padding-bottom: 1rem;
+      margin-bottom: 1.25rem;
+    }}
+    .brand-pill {{
+      display: inline-block;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      background: var(--accent);
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 3px 9px;
+      margin-bottom: 0.55rem;
+    }}
+    h1 {{ font-size: 1.55rem; margin: 0 0 0.35rem; color: var(--bg-ink); letter-spacing: -0.02em; }}
+    h2 {{
+      font-size: 1.08rem;
+      margin: 1.65rem 0 0.65rem;
+      color: var(--bg-ink);
+      border-bottom: 1px solid var(--hairline);
+      padding-bottom: 0.35rem;
+      letter-spacing: -0.015em;
+    }}
+    .meta {{ color: var(--text-muted); font-size: 0.86rem; }}
+    .kpis {{
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.75rem;
+      margin: 1rem 0;
+    }}
+    .kpi {{
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 0.75rem 0.9rem;
+      background: var(--bg-page);
+    }}
+    .kpi.kpi-accent {{
+      background: linear-gradient(135deg, var(--bg-ink) 0%, var(--cobalt) 100%);
+      color: #faf7f2;
+      border-color: var(--bg-ink);
+    }}
+    .kpi.kpi-accent .kpi-label {{ color: #cbd5e1; }}
+    .kpi.kpi-accent .kpi-val {{ color: #ffffff; }}
+    .kpi-label {{
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }}
+    .kpi-val {{ font-size: 1.08rem; font-weight: 700; color: var(--text-primary); margin-top: 2px; }}
+    .grid {{
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.5rem 1rem;
+      background: var(--bg-page);
+      padding: 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      font-size: 0.88rem;
+    }}
+    .alert-box {{
+      background: #fff8eb;
+      border: 1px solid rgba(217, 119, 6, 0.3);
+      border-left: 4px solid #d97706;
+      border-radius: 6px;
+      padding: 0.85rem 1.1rem;
+      margin-top: 1.25rem;
+      color: #78350f;
+    }}
+    .alert-box h2 {{ border-bottom: none; margin: 0 0 0.4rem; padding: 0; color: #78350f; font-size: 1rem; }}
+    .alert-box ul {{ margin: 0; padding-left: 1.2rem; font-size: 0.88rem; }}
+    .ia-note {{
+      background: var(--bg-surface);
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      padding: 0.85rem 1.1rem;
+      margin-top: 1.25rem;
+    }}
+    .ia-note h2 {{ margin: 0 0 0.4rem; padding: 0; border-bottom: none; }}
+    .table-wrap {{ width: 100%; overflow-x: auto; }}
+    table {{ width: 100%; border-collapse: collapse; margin-top: 0.4rem; font-size: 0.84rem; }}
+    th, td {{ border-bottom: 1px solid var(--hairline); padding: 0.5rem 0.6rem; text-align: left; vertical-align: top; }}
+    th {{
+      background: var(--bg-page);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }}
+    td.num, th.num {{ text-align: right; white-space: nowrap; }}
+    .tag-opt {{
+      display: inline-block;
+      background: var(--bg-ink);
+      color: #ffffff;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      margin-left: 4px;
+    }}
+    .tag-crit {{
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }}
+    footer {{
+      margin-top: 2rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--hairline);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }}
+    @media print {{
+      body {{ background: #ffffff; padding: 0; }}
+      .no-print {{ display: none !important; }}
+      .report-shell {{ margin: 0; max-width: none; border: none; box-shadow: none; padding: 0.4cm; }}
+      section {{ break-inside: avoid; }}
+    }}
   </style>
 </head>
 <body>
-  <header>
-    <h1>{_e(rep.get('titulo'))}</h1>
-    <div class="meta">
-      Sesión: {_e(report_payload.get('session_id'))} · Generado: {_e(report_payload.get('generated_at'))} ·
-      Vivienda: {_e(sim_input.get('tipo_vivienda'))} ({sim_input.get('superficie_m2', 0):.0f} m², Zona {_e(sim_input.get('zona_climatica'))})
-    </div>
-  </header>
+  <div class="print-toolbar no-print">
+    <span class="toolbar-info">Documento Oficial Completo · Sesión {_e(report_payload.get('session_id'))}</span>
+    <button type="button" class="btn-print-doc" onclick="window.print()">Imprimir / Guardar en PDF</button>
+  </div>
+  <main class="report-shell">
+    <header>
+      <span class="brand-pill">CPS Proyectos · Simulador de Rehabilitación</span>
+      <h1>{_e(rep.get('titulo'))}</h1>
+      <div class="meta">
+        Expediente: {_e(report_payload.get('session_id'))} · Generado: {_e(report_payload.get('generated_at'))} ·
+        Vivienda: {_e(sim_input.get('tipo_vivienda'))} ({sim_input.get('superficie_m2', 0):.0f} m², Zona {_e(sim_input.get('zona_climatica'))}, {_e(regimen_nombre)})
+      </div>
+    </header>
 
-  <section>
-    <h2>Resumen Ejecutivo</h2>
-    <p>{_e(rep.get('resumen_ejecutivo'))}</p>
-    <p>{_e(rep.get('diagnostico_financiero'))}</p>
-    <div class="kpis">
-      <div class="kpi"><div class="kpi-label">Inversión Total</div><div class="kpi-val">{sim.get('inversion_total', 0):,.2f} €</div></div>
-      <div class="kpi"><div class="kpi-label">Ayudas y Deducciones</div><div class="kpi-val">{sim.get('ayudas_y_fiscales_total', 0):,.2f} €</div></div>
-      <div class="kpi"><div class="kpi-label">Inversión Neta</div><div class="kpi-val">{sim.get('inversion_neta_propietario', 0):,.2f} €</div></div>
-      <div class="kpi"><div class="kpi-label">Liquidez Puente Máx.</div><div class="kpi-val">{sim.get('liquidez_puente_requerida', 0):,.2f} €</div></div>
-      <div class="kpi"><div class="kpi-label">Salto CEE / Ahorro EPNR</div><div class="kpi-val">{_e(sim.get('letra_actual'))} → {_e(sim.get('letra_estimada'))} ({sim.get('ahorro_epnr_pct', 0):.1f}%)</div></div>
-      <div class="kpi"><div class="kpi-label">Retorno Simple</div><div class="kpi-val">{_e(payback_str)}</div></div>
-    </div>
-  </section>
+    <section>
+      <h2>Resumen Ejecutivo y Diagnóstico Financiero</h2>
+      <p>{_e(rep.get('resumen_ejecutivo'))}</p>
+      <p>{_e(rep.get('diagnostico_financiero'))}</p>
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-label">Inversión Bruta (c/ ICIO)</div><div class="kpi-val">{sim.get('inversion_total', 0):,.2f} €</div></div>
+        <div class="kpi kpi-accent"><div class="kpi-label">Ayudas y Deducciones</div><div class="kpi-val">{sim.get('ayudas_y_fiscales_total', 0):,.2f} €</div></div>
+        <div class="kpi"><div class="kpi-label">Inversión Neta Propietario</div><div class="kpi-val">{sim.get('inversion_neta_propietario', 0):,.2f} €</div></div>
+        <div class="kpi"><div class="kpi-label">Liquidez Puente Máx.</div><div class="kpi-val">{sim.get('liquidez_puente_requerida', 0):,.2f} €</div></div>
+        <div class="kpi"><div class="kpi-label">Salto CEE / Ahorro EPNR</div><div class="kpi-val">{_e(sim.get('letra_actual'))} → {_e(sim.get('letra_estimada'))} ({sim.get('ahorro_epnr_pct', 0):.1f}%)</div></div>
+        <div class="kpi"><div class="kpi-label">Payback Simple</div><div class="kpi-val">{_e(payback_str)}</div></div>
+        <div class="kpi"><div class="kpi-label">VAN ({int(sim_input.get('horizonte_anos', 25))} años)</div><div class="kpi-val">{sim.get('van_con_ayudas', 0):,.2f} €</div></div>
+        <div class="kpi"><div class="kpi-label">TIR / Ahorro Año 1</div><div class="kpi-val">{_e(tir_str)} · {sim.get('ahorro_anual_ano1', 0):,.0f} €/a</div></div>
+      </div>
+    </section>
 
-  {narrativa_html}
-  {catastro_html}
+    {narrativa_html}
+    {catastro_html}
 
-  <section>
-    <h2>Desglose por Partidas</h2>
-    <table>
-      <thead><tr><th>Partida</th><th>Categoría</th><th>Elegible</th><th>Subtotal</th><th>Peso</th></tr></thead>
-      <tbody>{partidas_rows}</tbody>
-    </table>
-  </section>
+    <section>
+      <h2>Desglose por Partidas de Obra (Elegible vs. Habitabilidad)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Partida</th><th>Categoría</th><th>Elegibilidad</th><th class="num">Medición</th><th class="num">€/Ud</th><th class="num">Subtotal</th><th class="num">Peso</th></tr></thead>
+          <tbody>{partidas_rows}</tbody>
+        </table>
+      </div>
+    </section>
 
-  <section>
-    <h2>Desglose de Subvenciones y Beneficios Fiscales</h2>
-    <table>
-      <thead><tr><th>Concepto</th><th>Detalle</th><th>Importe</th><th>Plazo</th></tr></thead>
-      <tbody>{ayudas_rows}</tbody>
-    </table>
-  </section>
+    <section>
+      <h2>Desglose de Subvenciones y Beneficios Fiscales</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Incentivo</th><th>Base y regla aplicada</th><th>Trámite</th><th>Plazo</th><th class="num">Importe</th></tr></thead>
+          <tbody>{ayudas_rows}</tbody>
+        </table>
+      </div>
+    </section>
 
-  <section>
-    <h2>Comparativa de Escenarios y Optimización</h2>
-    <table>
-      <thead><tr><th>Escenario</th><th>Inversión</th><th>Ayudas</th><th>Neta</th><th>EPNR (CEE)</th><th>Payback</th><th>VAN</th></tr></thead>
-      <tbody>{esc_rows}</tbody>
-    </table>
-  </section>
+    <section>
+      <h2>Comparativa de Escenarios y Optimización</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Escenario</th><th class="num">Inversión</th><th class="num">Ayudas</th><th class="num">Neta</th><th class="num">EPNR (CEE)</th><th class="num">Payback</th><th class="num">VAN</th></tr></thead>
+          <tbody>{esc_rows}</tbody>
+        </table>
+      </div>
+    </section>
 
-  {alertas_html}
+    <section>
+      <h2>Flujo de Caja Anual y Amortización (Horizonte {int(sim_input.get('horizonte_anos', 25))} años)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Año</th><th class="num">Ahorro energ.</th><th class="num">Subvención</th><th class="num">Fiscal</th><th class="num">Préstamo</th><th class="num">Mant./Repos.</th><th class="num">Flujo neto</th><th class="num">Acum. c/ ayudas</th><th class="num">Acum. s/ ayudas</th></tr></thead>
+          <tbody>{cashflow_rows}</tbody>
+        </table>
+      </div>
+    </section>
 
-  <section>
-    <h2>Checklist de Trámites y Documentación</h2>
-    <ul>{checklist_rows}</ul>
-  </section>
+    {alertas_html}
+
+    <section>
+      <h2>Checklist de Trámites y Documentación</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Fase</th><th>Hito administrativo / técnico</th><th>Responsable</th><th>Criticidad</th><th>Detalle operativo</th></tr></thead>
+          <tbody>{checklist_rows}</tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <span>Simulador de Rehabilitación · Metodología Complex Problem Solving (CPS Proyectos)</span>
+      <span>Cálculo orientativo sujeto a bases reguladoras y revisión técnica competente.</span>
+    </footer>
+  </main>
 </body>
 </html>
 """
