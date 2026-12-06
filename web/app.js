@@ -634,6 +634,7 @@
       const active = b.dataset.tab === tabName;
       b.classList.toggle("is-active", active);
       b.setAttribute("aria-selected", String(active));
+      b.tabIndex = active ? 0 : -1;
     });
     document.querySelectorAll(".tab-panel").forEach((p) => {
       const active = p.id === `tab-${tabName}`;
@@ -733,6 +734,19 @@
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      btn.addEventListener("keydown", (e) => {
+        const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+        const index = tabs.indexOf(btn);
+        let nextIndex = index;
+        if (e.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") nextIndex = 0;
+        else if (e.key === "End") nextIndex = tabs.length - 1;
+        else return;
+        e.preventDefault();
+        tabs[nextIndex].focus();
+        switchTab(tabs[nextIndex].dataset.tab);
+      });
     });
 
     el("btn-refresh-report").addEventListener("click", runAllUpdates);
@@ -893,6 +907,8 @@
     state.auth.modalMode = isReg ? "register" : "login";
     el("auth-tab-login")?.classList.toggle("is-active", !isReg);
     el("auth-tab-register")?.classList.toggle("is-active", isReg);
+    el("auth-tab-login")?.setAttribute("aria-pressed", String(!isReg));
+    el("auth-tab-register")?.setAttribute("aria-pressed", String(isReg));
     const nombreField = el("auth-nombre-field");
     if (nombreField) nombreField.hidden = !isReg;
     const passInput = el("auth-password");
