@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=2">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <script src="/static/app.js?v=2" defer></script>
+  <script src="/static/app.js?v=3" defer></script>
 </head>
 <body>
   <header class="topbar no-print">
@@ -29,7 +29,7 @@
         <button type="button" id="btn-export-json" class="btn btn-secondary">Exportar JSON</button>
         <label class="btn btn-secondary btn-file" for="input-import-json">
           Importar JSON
-          <input type="file" id="input-import-json" accept="application/json" hidden>
+          <input type="file" id="input-import-json" accept="application/json">
         </label>
         <button type="button" id="btn-print" class="btn btn-primary">Imprimir Informe</button>
       </div>
@@ -101,7 +101,7 @@
                 <input type="text" id="ref-catastral" placeholder="Ej: 9872023VH5797S0001WX">
                 <button type="button" id="btn-validar-ref" class="btn btn-secondary">Validar</button>
               </div>
-              <small id="ref-feedback" class="muted-note"></small>
+              <small id="ref-feedback" class="muted-note" role="status" aria-live="polite"></small>
             </div>
             <div class="catastro-navarra">
               <p class="muted-note">Consulta directa Catastro Navarra (Tracasa):</p>
@@ -111,7 +111,7 @@
                 <input type="number" id="nav-par" placeholder="Par" value="1097" min="1" max="999999" aria-label="Parcela Navarra">
               </div>
               <button type="button" id="btn-navarra-catastro" class="btn btn-ghost btn-full">Consultar superficie Navarra</button>
-              <small id="navarra-feedback" class="muted-note"></small>
+              <small id="navarra-feedback" class="muted-note" role="status" aria-live="polite"></small>
             </div>
           </div>
         </details>
@@ -217,7 +217,7 @@
       </section>
     </aside>
 
-    <section class="results-stage" aria-live="polite">
+    <section class="results-stage">
       <div id="assistant-promo-banner" class="assistant-promo-banner no-print">
         <div class="assistant-promo-copy">
           <strong>¿Prefieres consultar en lenguaje natural?</strong>
@@ -274,18 +274,18 @@
         </div>
       </div>
 
-      <div id="alerts-container" class="alerts-container" hidden></div>
+      <div id="alerts-container" class="alerts-container" hidden role="status" aria-live="polite" aria-atomic="true"></div>
 
       <nav class="workspace-tabs no-print" role="tablist" aria-label="Vistas del simulador">
-        <button type="button" role="tab" aria-selected="true" class="tab-btn is-active" data-tab="partidas">Partidas &amp; Subvenciones</button>
-        <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="flujo">Flujo de Caja &amp; Amortización</button>
-        <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="optimizador">Optimizador de Escenarios</button>
-        <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="informe">Informe &amp; Trámites</button>
-        <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="cps">Análisis Sistémico CPS</button>
+        <button type="button" id="tab-btn-partidas" role="tab" aria-controls="tab-partidas" aria-selected="true" tabindex="0" class="tab-btn is-active" data-tab="partidas">Partidas &amp; Subvenciones</button>
+        <button type="button" id="tab-btn-flujo" role="tab" aria-controls="tab-flujo" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="flujo">Flujo de Caja &amp; Amortización</button>
+        <button type="button" id="tab-btn-optimizador" role="tab" aria-controls="tab-optimizador" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="optimizador">Optimizador de Escenarios</button>
+        <button type="button" id="tab-btn-informe" role="tab" aria-controls="tab-informe" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="informe">Informe &amp; Trámites</button>
+        <button type="button" id="tab-btn-cps" role="tab" aria-controls="tab-cps" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="cps">Análisis Sistémico CPS</button>
       </nav>
 
       <!-- TAB 1: PARTIDAS Y SUBVENCIONES -->
-      <section class="tab-panel is-active" id="tab-partidas" role="tabpanel">
+      <section class="tab-panel is-active" id="tab-partidas" role="tabpanel" aria-labelledby="tab-btn-partidas" tabindex="0">
         <div class="card-block">
           <div class="block-head">
             <div>
@@ -293,7 +293,7 @@
               <p class="muted-note">Activa o ajusta cantidades y precios unitarios para recalcular al instante ayudas y amortización.</p>
             </div>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" role="region" aria-label="Tabla de partidas de rehabilitación" tabindex="0">
             <table class="data-table" id="partidas-table">
               <thead>
                 <tr>
@@ -327,7 +327,7 @@
       </section>
 
       <!-- TAB 2: FLUJO DE CAJA Y AMORTIZACIÓN -->
-      <section class="tab-panel" id="tab-flujo" role="tabpanel" hidden>
+      <section class="tab-panel" id="tab-flujo" role="tabpanel" aria-labelledby="tab-btn-flujo" tabindex="0" hidden>
         <div class="card-block">
           <div class="block-head">
             <div>
@@ -342,7 +342,7 @@
 
         <div class="card-block">
           <h3>Tabla Anual de Flujos de Caja (€)</h3>
-          <div class="table-wrap">
+          <div class="table-wrap" role="region" aria-label="Tabla anual de flujos de caja" tabindex="0">
             <table class="data-table data-table-compact">
               <thead>
                 <tr>
@@ -364,7 +364,7 @@
       </section>
 
       <!-- TAB 3: OPTIMIZADOR DE ESCENARIOS -->
-      <section class="tab-panel" id="tab-optimizador" role="tabpanel" hidden>
+      <section class="tab-panel" id="tab-optimizador" role="tabpanel" aria-labelledby="tab-btn-optimizador" tabindex="0" hidden>
         <div class="card-block">
           <div class="block-head">
             <div>
@@ -379,7 +379,7 @@
 
         <div class="card-block">
           <h3>Ranking de Escenarios</h3>
-          <div class="table-wrap">
+          <div class="table-wrap" role="region" aria-label="Ranking de escenarios" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
@@ -401,7 +401,7 @@
       </section>
 
       <!-- TAB 4: INFORME Y TRÁMITES -->
-      <section class="tab-panel" id="tab-informe" role="tabpanel" hidden>
+      <section class="tab-panel" id="tab-informe" role="tabpanel" aria-labelledby="tab-btn-informe" tabindex="0" hidden>
         <div class="card-block">
           <div class="block-head">
             <div>
@@ -427,7 +427,7 @@
 
         <div class="card-block">
           <h3>Checklist Cronológico de Trámites</h3>
-          <div class="table-wrap">
+          <div class="table-wrap" role="region" aria-label="Checklist cronológico de trámites" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
@@ -445,7 +445,7 @@
       </section>
 
       <!-- TAB 5: ANÁLISIS SISTÉMICO CPS -->
-      <section class="tab-panel" id="tab-cps" role="tabpanel" hidden>
+      <section class="tab-panel" id="tab-cps" role="tabpanel" aria-labelledby="tab-btn-cps" tabindex="0" hidden>
         <div class="card-block prose-block">
           <h3>Fundamentos de Análisis Sistémico CPS (Complex Problem Solving)</h3>
           <p>
@@ -564,7 +564,7 @@
           </div>
         </div>
         <div id="assistant-comparison-highlights" class="comparison-highlights"></div>
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" aria-label="Comparativa de escenarios de rehabilitación" tabindex="0">
           <table class="data-table data-table-compact">
             <thead>
               <tr>
@@ -634,8 +634,8 @@
         <button type="button" id="btn-close-auth" class="btn btn-ghost btn-sm" aria-label="Cerrar ventana de acceso">✕</button>
       </div>
       <div class="auth-mode-tabs" role="group" aria-label="Tipo de acceso">
-        <button type="button" id="auth-tab-login" class="auth-mode-btn is-active" data-auth-mode="login">Iniciar sesión</button>
-        <button type="button" id="auth-tab-register" class="auth-mode-btn" data-auth-mode="register">Crear cuenta</button>
+        <button type="button" id="auth-tab-login" class="auth-mode-btn is-active" data-auth-mode="login" aria-pressed="true">Iniciar sesión</button>
+        <button type="button" id="auth-tab-register" class="auth-mode-btn" data-auth-mode="register" aria-pressed="false">Crear cuenta</button>
       </div>
       <form id="auth-form" class="auth-form">
         <div id="auth-nombre-field" class="field" hidden>

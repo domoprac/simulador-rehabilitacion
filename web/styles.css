@@ -44,6 +44,11 @@ body {
   overflow-x: clip;
 }
 
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -184,6 +189,27 @@ h1, h2, h3, h4 {
   margin-top: 8px;
 }
 
+.btn-file {
+  position: relative;
+}
+
+.btn-file input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.btn-file:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .btn-sm {
   padding: 5px 10px;
   font-size: 0.78rem;
@@ -254,7 +280,6 @@ h1, h2, h3, h4 {
 
 .field input:focus,
 .field select:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
@@ -414,7 +439,7 @@ h1, h2, h3, h4 {
   font-weight: 700;
   font-size: 0.9rem;
   background: #d97706;
-  color: #ffffff;
+  color: var(--text-primary);
 }
 
 .cee-pill-target {
@@ -1041,7 +1066,6 @@ body.is-assistant-mode .topbar-actions {
 }
 
 .assistant-form textarea:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
