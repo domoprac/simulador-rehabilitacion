@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 import threading
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, field_validator
 
 from api.auth import get_current_user, get_optional_user
 from api.config import get_settings
+from api.ratelimit import check_rate_limit
 from api.db import (
     add_assistant_message,
     bind_assistant_session_user,
@@ -35,10 +37,11 @@ from simulador.optimizer import optimize_scenarios
 
 router = APIRouter(prefix="/api/assistant", tags=["assistant"])
 
+_MAX_SESSION_LOCKS = 2048
 if "_SESSION_LOCKS_GUARD" not in globals():
     _SESSION_LOCKS_GUARD = threading.Lock()
-if "_SESSION_LOCKS" not in globals():
-    _SESSION_LOCKS: dict[str, threading.RLock] = {}
+if "_SESSION_LOCKS" not in globals() or not isinstance(globals().get("_SESSION_LOCKS"), OrderedDict):
+    _SESSION_LOCKS: OrderedDict[str, threading.RLock] = OrderedDict()
 
 
 def _get_session_lock(session_id: str) -> threading.RLock:
@@ -47,6 +50,10 @@ def _get_session_lock(session_id: str) -> threading.RLock:
         if lock is None:
             lock = threading.RLock()
             _SESSION_LOCKS[session_id] = lock
+            if len(_SESSION_LOCKS) > _MAX_SESSION_LOCKS:
+                _SESSION_LOCKS.popitem(last=False)
+        else:
+            _SESSION_LOCKS.move_to_end(session_id)
         return lock
 
 
@@ -219,11 +226,12 @@ def _execute_assistant_turn(
     history = list_assistant_messages(session["id"])
     add_assistant_message(session["id"], "user", payload.message)
 
+    effective_usar_ia = bool(payload.usar_ia and user is not None)
     turn = process_assistant_turn(
         message=payload.message,
         state=session,
         history=history,
-        usar_ia=payload.usar_ia,
+        usar_ia=effective_usar_ia,
         catastro_fetcher=catastro_fetcher,
         llm_fetcher=llm_fetcher,
         settings=settings,
@@ -314,10 +322,12 @@ def _execute_assistant_turn(
 @router.post("/message", response_model=AssistantMessageResponse, status_code=status.HTTP_200_OK)
 def post_assistant_message(
     payload: AssistantMessageRequest,
+    request: Request,
     user: dict | None = Depends(get_optional_user),
     catastro_fetcher: Callable[..., Any] | None = Depends(get_catastro_fetcher),
     llm_fetcher: Callable[..., Any] | None = Depends(get_llm_fetcher),
 ):
+    check_rate_limit(request, "assistant_message", max_requests=60, window_seconds=60)
     settings = get_settings()
 
     if payload.session_id:
@@ -350,9 +360,11 @@ def post_assistant_message(
 @router.post("/sessions/from-simulation", response_model=SimulationSessionResponse, status_code=status.HTTP_200_OK)
 def create_session_from_simulation(
     payload: SimulationSessionRequest,
+    request: Request,
     user: dict | None = Depends(get_optional_user),
 ):
     """Crea una sesión vinculable a Stripe Checkout conservando al céntimo la configuración del Simulador Clásico."""
+    check_rate_limit(request, "assistant_from_simulation", max_requests=30, window_seconds=60)
     settings = get_settings()
     inp = payload.input
     sim = run_simulation(inp)

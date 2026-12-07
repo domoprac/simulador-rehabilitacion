@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from api.config import get_settings
+from api.ratelimit import check_rate_limit
 from api.db import (
     create_auth_session,
     create_user,
@@ -193,6 +194,7 @@ def get_current_user(user: dict | None = Depends(get_optional_user)) -> dict:
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, request: Request, response: Response):
+    check_rate_limit(request, "auth_register", max_requests=10, window_seconds=60)
     if get_user_by_email(payload.email) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -218,6 +220,7 @@ def register(payload: RegisterRequest, request: Request, response: Response):
 
 @router.post("/login", response_model=AuthResponse, status_code=status.HTTP_200_OK)
 def login(payload: LoginRequest, request: Request, response: Response):
+    check_rate_limit(request, "auth_login", max_requests=20, window_seconds=60)
     user = get_user_by_email(payload.email)
     if user is None or not verify_password(payload.password, user["password_hash"]):
         raise HTTPException(

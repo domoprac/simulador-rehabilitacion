@@ -92,7 +92,7 @@ def test_t1_f1_optimize_and_report_without_auth(client):
     assert r_rep.status_code == 200
     rep = r_rep.json()
     assert rep["origen_narrativa"] == "determinista"
-    assert len(rep["checklist_tramites"]) >= 4
+    assert 1 <= len(rep["checklist_tramites"]) <= 3
     assert len(rep["resumen_ejecutivo"].strip()) > 20
     assert len(rep["diagnostico_financiero"].strip()) > 20
 

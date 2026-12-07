@@ -2,7 +2,6 @@
   "use strict";
 
   const STORAGE_KEYS = {
-    authToken: "cps_auth_token",
     sessionId: "cps_assistant_session_id",
     pendingOrderId: "cps_pending_order_id",
     guideDismissed: "cps_guide_dismissed",
@@ -71,7 +70,6 @@
     debounceTimer: null,
     auth: {
       user: null,
-      token: storageGet(STORAGE_KEYS.authToken) || null,
       modalMode: "login",
       pendingPostAuthCheckout: null,
     },
@@ -180,9 +178,6 @@
     const headers = new Headers(options.headers || {});
     if (!headers.has("Accept")) {
       headers.set("Accept", "application/json");
-    }
-    if (state.auth.token && !headers.has("Authorization")) {
-      headers.set("Authorization", `Bearer ${state.auth.token}`);
     }
     const resp = await fetch(url, {
       ...options,
@@ -592,15 +587,21 @@
       el("report-ia-box").hidden = true;
     }
 
-    const allChecklist = Array.isArray(rep.checklist_tramites) ? rep.checklist_tramites : [];
     const unlockedCurrent = isClassicReportUnlockedForCurrent();
+    const unlockedChecklist = state.classicReport.fullReport?.report?.checklist_tramites;
+    const allChecklist =
+      unlockedCurrent && Array.isArray(unlockedChecklist) && unlockedChecklist.length > 0
+        ? unlockedChecklist
+        : Array.isArray(rep.checklist_tramites)
+          ? rep.checklist_tramites
+          : [];
     const visibleChecklist = unlockedCurrent ? allChecklist : allChecklist.slice(0, 3);
 
     const previewBadge = el("checklist-preview-badge");
     if (previewBadge) {
       previewBadge.textContent = unlockedCurrent
         ? `Completo (${allChecklist.length})`
-        : `Vista previa (${visibleChecklist.length} de ${allChecklist.length})`;
+        : `Vista previa (${visibleChecklist.length} hitos · completo en Informe Final)`;
     }
     const previewNote = el("checklist-preview-note");
     if (previewNote) {
@@ -1079,16 +1080,8 @@
     }
   }
 
-  function setAuthState(user, token) {
+  function setAuthState(user) {
     state.auth.user = user || null;
-    if (token !== undefined) {
-      state.auth.token = token || null;
-      if (state.auth.token) {
-        storageSet(STORAGE_KEYS.authToken, state.auth.token);
-      } else {
-        storageRemove(STORAGE_KEYS.authToken);
-      }
-    }
     updateAuthUI();
   }
 
@@ -1176,7 +1169,7 @@
         return;
       }
 
-      setAuthState(res.data?.user || null, res.data?.access_token || null);
+      setAuthState(res.data?.user || null);
       if (el("auth-password")) el("auth-password").value = "";
       closeAuthModal();
 
@@ -1210,7 +1203,7 @@
     } catch (_) {
       // Clear local auth even if server call fails
     }
-    setAuthState(null, null);
+    setAuthState(null);
     state.classicReport.unlocked = false;
     state.classicReport.fullReport = null;
     updateClassicPaywallUI();
@@ -1224,11 +1217,11 @@
   async function fetchCurrentUser() {
     const res = await apiFetch("/api/auth/me");
     if (res.ok && res.data) {
-      setAuthState(res.data, state.auth.token);
+      setAuthState(res.data);
       return res.data;
     }
     if (res.status === 401) {
-      setAuthState(null, null);
+      setAuthState(null);
     }
     return null;
   }
@@ -2480,6 +2473,7 @@
   }
 
   async function init() {
+    storageRemove("cps_auth_token");
     bindEvents();
     initGuide();
     updateClassicPaywallUI();

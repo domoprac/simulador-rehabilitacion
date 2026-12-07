@@ -47,6 +47,32 @@ async def add_security_headers(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    path = request.url.path
+    if path not in ("/docs", "/redoc", "/openapi.json"):
+        if path.startswith("/api/assistant/sessions/") and path.endswith("/report/html"):
+            csp = (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline'; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com; "
+                "img-src 'self' data: blob:; "
+                "frame-ancestors 'self'; "
+                "base-uri 'self'; "
+                "form-action 'self'"
+            )
+        else:
+            csp = (
+                "default-src 'self'; "
+                "script-src 'self' https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com; "
+                "img-src 'self' data: blob:; "
+                "connect-src 'self'; "
+                "frame-ancestors 'self'; "
+                "base-uri 'self'; "
+                "form-action 'self'"
+            )
+        response.headers["Content-Security-Policy"] = csp
     return response
 
 
@@ -95,7 +121,11 @@ def api_optimize(payload: SimulationInput):
 
 @app.post("/api/report", response_model=ReportOutput)
 def api_report(payload: ReportRequest):
-    return generate_report(payload.input, usar_ia=payload.usar_ia)
+    # Vista previa gratuita en el simulador clásico: sin llamadas IA ni checklist completo
+    report = generate_report(payload.input, usar_ia=False)
+    return report.model_copy(
+        update={"checklist_tramites": list(report.checklist_tramites[:3])}
+    )
 
 
 @app.get("/api/catastro/validar")

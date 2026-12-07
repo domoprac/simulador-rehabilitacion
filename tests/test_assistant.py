@@ -266,7 +266,13 @@ def test_optional_llm_enrichment_mocked_and_fallback(client: TestClient, monkeyp
     app.dependency_overrides[get_llm_fetcher] = lambda: ok_llm
 
     prompt = "Casa unifamiliar de 120 m2 en Madrid con SATE, ventanas y aerotermia"
-    r_ia = client.post("/api/assistant/message", json={"message": prompt, "usar_ia": True})
+    # Sin autenticación no invoca LLM ni consume cuota aunque usar_ia=True
+    r_anon = client.post("/api/assistant/message", json={"message": prompt, "usar_ia": True})
+    assert r_anon.status_code == 200
+    assert captured_auth == []
+
+    _, headers = _register_and_headers(client, "llm-user@example.com")
+    r_ia = client.post("/api/assistant/message", json={"message": prompt, "usar_ia": True}, headers=headers)
     assert r_ia.status_code == 200
     b_ia = r_ia.json()
     assert captured_auth == ["Bearer gsk_test_mock_key"]
@@ -274,7 +280,7 @@ def test_optional_llm_enrichment_mocked_and_fallback(client: TestClient, monkeyp
     assert b_ia["preliminary_estimate"] is not None
 
     # La estimación numérica sigue siendo 100% determinista respecto a usar_ia=False
-    r_det = client.post("/api/assistant/message", json={"message": prompt, "usar_ia": False})
+    r_det = client.post("/api/assistant/message", json={"message": prompt, "usar_ia": False}, headers=headers)
     assert r_det.status_code == 200
     assert b_ia["preliminary_estimate"] == r_det.json()["preliminary_estimate"]
 
@@ -286,7 +292,7 @@ def test_optional_llm_enrichment_mocked_and_fallback(client: TestClient, monkeyp
         raise httpx.ConnectError("LLM unreachable")
 
     app.dependency_overrides[get_llm_fetcher] = lambda: failing_llm
-    r_fb = client.post("/api/assistant/message", json={"message": prompt, "usar_ia": True})
+    r_fb = client.post("/api/assistant/message", json={"message": prompt, "usar_ia": True}, headers=headers)
     assert r_fb.status_code == 200
     assert r_fb.json()["reply"] == r_det.json()["reply"]
     assert r_fb.json()["preliminary_estimate"] == r_det.json()["preliminary_estimate"]

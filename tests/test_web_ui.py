@@ -181,7 +181,7 @@ def test_served_static_assets_dom_hooks_and_js_syntax(client: TestClient):
         "function escapeHtml",
         'typeof Chart === "undefined"',
         'credentials: "same-origin"',
-        "cps_auth_token",
+        'storageRemove("cps_auth_token")',
         "cps_assistant_session_id",
         "cps_pending_order_id",
         "{CHECKOUT_SESSION_ID}",
@@ -621,8 +621,10 @@ def test_ui_onboarding_guide_assistant_spotlight_and_classic_paywall_hooks(clien
     html = r_html.text
 
     for expected_hook in (
-        "/static/styles.css?v=4",
-        "/static/app.js?v=4",
+        "/static/styles.css?v=5",
+        "/static/app.js?v=5",
+        'integrity="sha384-',
+        'crossorigin="anonymous"',
         'id="onboarding-guide"',
         'id="btn-toggle-guide"',
         'id="btn-dismiss-guide"',
